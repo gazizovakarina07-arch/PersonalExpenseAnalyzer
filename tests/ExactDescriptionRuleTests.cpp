@@ -70,10 +70,10 @@ int main()
     }
 
     // Проверяем описание, отличающееся регистром.
-    if (interface.matches(
+    if (!interface.matches(
             makeTransaction("зачисление зарплаты", 4500000)))
     {
-        std::cerr << "FAILED: letter case was ignored\n";
+        std::cerr << "FAILED: lowercase was not matched\n";
         return 1;
     }
 

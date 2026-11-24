@@ -49,7 +49,7 @@ bool isUtf8(const std::string& text)
 }
 
 // Одна физическая строка = одна операция. В кавычках разрешены ; и "".
-std::vector<std::string> splitRow(const std::string& line)
+std::vector<std::string> splitRow(const std::string& line, std::size_t expected)
 {
     std::vector<std::string> fields;
     std::size_t i = 0;
@@ -86,8 +86,8 @@ std::vector<std::string> splitRow(const std::string& line)
         if (i == line.size()) break;
         ++i; // Пропускаем разделитель; сохраняем и пустое последнее поле.
     }
-    if (fields.size() != 4)
-        throw std::invalid_argument("Ожидается ровно 4 столбца");
+    if (fields.size() != expected)
+        throw std::invalid_argument("Число столбцов не соответствует заголовку: ожидается " + std::to_string(expected));
     return fields;
 }
 
@@ -159,10 +159,12 @@ application::ImportResult CsvStatementImporter::importStream(std::istream& input
     stripCarriageReturn(line);
     // Некоторые редакторы добавляют в начало UTF-8-файла три байта BOM.
     if (line.compare(0, 3, "\xEF\xBB\xBF") == 0) line.erase(0, 3);
-    if (line != "date;description;amount;account")
-        throw std::runtime_error("Ожидается заголовок date;description;amount;account (UTF-8)");
+    const bool withCategories = line == "date;description;amount;account;category";
+    if (line != "date;description;amount;account" && !withCategories)
+        throw std::runtime_error("Ожидается заголовок date;description;amount;account с необязательным ;category (UTF-8)");
 
     application::ImportResult result;
+    result.categoriesProvided = withCategories;
     std::size_t lineNumber = 1;
     while (std::getline(input, line))
     {
@@ -172,12 +174,16 @@ application::ImportResult CsvStatementImporter::importStream(std::istream& input
         {
             if (!isUtf8(line))
                 throw std::invalid_argument("Некорректный UTF-8 или нулевой символ");
-            const auto fields = splitRow(line);
+            const auto fields = splitRow(line, withCategories ? 5 : 4);
             const auto date = parseDate(fields[0]);
             const auto amount = parseAmount(fields[2]);
             const domain::Account account(fields[3]);
             // Конструктор Transaction проверяет описание и запрещает ноль.
-            result.transactions.emplace_back(date, fields[1], amount, account);
+            std::optional<domain::Category> category;
+            if (withCategories && fields[4] != "Без категории")
+                category.emplace(fields[4], amount > 0
+                    ? domain::CategoryType::Income : domain::CategoryType::Expense);
+            result.transactions.emplace_back(date, fields[1], amount, account, category);
         }
         catch (const std::invalid_argument& error)
         {

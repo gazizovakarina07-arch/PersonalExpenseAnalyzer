@@ -433,3 +433,12 @@ FodyWeavers.xsd
 /data/*.db
 /data/*.sqlite
 /data/*.sqlite3
+/data/*.db-journal
+/data/*.db-wal
+/data/*.db-shm
+/data/*.sqlite-journal
+/data/*.sqlite-wal
+/data/*.sqlite-shm
+/data/*.sqlite3-journal
+/data/*.sqlite3-wal
+/data/*.sqlite3-shm

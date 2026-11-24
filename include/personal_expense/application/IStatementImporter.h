@@ -22,6 +22,8 @@ struct ImportResult
 {
     std::vector<domain::Transaction> transactions;
     std::vector<ImportError> errors;
+    // Пятистолбцовый экспорт уже содержит пользовательские решения о категориях.
+    bool categoriesProvided = false;
 };
 
 class IStatementImporter

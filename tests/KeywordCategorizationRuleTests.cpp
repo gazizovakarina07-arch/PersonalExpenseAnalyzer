@@ -78,10 +78,10 @@ int main()
         return 1;
     }
 
-    // Фиксируем выбранное ограничение: регистр учитывается.
-    if (interface.matches(makeTransaction("пятерочка", -65000)))
+    // Теперь регистр не влияет на совпадение.
+    if (!interface.matches(makeTransaction("пятерочка", -65000)))
     {
-        std::cerr << "FAILED: letter case was ignored\n";
+        std::cerr << "FAILED: lowercase was not matched\n";
         return 1;
     }
 

@@ -34,16 +34,16 @@ void printCategories(std::ostream& output, const application::CategoryTotals& to
         output << "  Без категории: " << formatMoney(totals.uncategorized) << " ₽\n";
 }
 }
-void printReport(std::ostream& output, const application::MonthlyReport& report)
+void printReport(std::ostream& output, const application::MonthlyReport& report, bool concise)
 {
     output << "\nОтчёт за " << std::setfill('0') << std::setw(4) << report.year
         << '-' << std::setw(2) << report.month << std::setfill(' ') << '\n'
         << "Операций: " << report.transactionCount << '\n'
         << "Доходы: " << formatMoney(report.income) << " ₽\n"
         << "Расходы: " << formatMoney(report.expenses) << " ₽\n"
-        << "Разница: " << formatMoney(report.difference) << " ₽\n"
-        << "Разница доходов и расходов не является остатком на счёте.\n"
-        << "\nДоходы по категориям:\n";
+        << "Разница: " << formatMoney(report.difference) << " ₽\n";
+    if (!concise) output << "Разница доходов и расходов не является остатком на счёте.\n";
+    output << "\nДоходы по категориям:\n";
     printCategories(output, report.incomeCategories);
     output << "\nРасходы по категориям:\n";
     printCategories(output, report.expenseCategories);

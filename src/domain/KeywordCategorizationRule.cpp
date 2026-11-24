@@ -1,4 +1,5 @@
 #include "personal_expense/domain/KeywordCategorizationRule.h"
+#include "personal_expense/domain/MatchingText.h"
 
 #include <stdexcept>  // std::invalid_argument
 #include <utility>    // std::move
@@ -8,9 +9,9 @@ namespace personal_expense::domain
 
 KeywordCategorizationRule::KeywordCategorizationRule(
     std::string keyword,
-    Category category)
+    Category category, bool wordBoundaries)
     : keyword_(std::move(keyword)),
-      category_(std::move(category))
+      wordBoundaries_(wordBoundaries), category_(std::move(category))
 {
     // Запрещаем пустое ключевое слово и слово,
     // состоящее только из пробелов, табуляций или переносов строк.
@@ -40,8 +41,7 @@ bool KeywordCategorizationRule::matches(
 
     // Ищем ключевое слово внутри описания операции.
     // npos означает, что совпадение не найдено.
-    return transaction.description().find(keyword_)
-        != std::string::npos;
+    return containsMatchingText(transaction.description(), keyword_, wordBoundaries_);
 }
 
 const Category& KeywordCategorizationRule::category() const noexcept

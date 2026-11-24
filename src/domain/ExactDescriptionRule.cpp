@@ -1,4 +1,5 @@
 #include "personal_expense/domain/ExactDescriptionRule.h"
+#include "personal_expense/domain/MatchingText.h"
 
 #include <stdexcept>  // std::invalid_argument
 #include <utility>    // std::move
@@ -39,8 +40,8 @@ bool ExactDescriptionRule::matches(
         return false;
     }
 
-    // Сравниваем описание целиком, включая регистр и пробелы.
-    return transaction.description() == description_;
+    // Пробелы и пунктуация значимы, регистр и е/ё — нет.
+    return matchingText(transaction.description()) == matchingText(description_);
 }
 
 const Category& ExactDescriptionRule::category() const noexcept

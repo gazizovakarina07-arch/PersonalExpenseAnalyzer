@@ -33,15 +33,15 @@ endif()
 
 # Настоящий интерактивный процесс с UTF-8 командами вместо клавиатуры.
 set(commands "${CMAKE_CURRENT_BINARY_DIR}/menu-input.txt")
-file(WRITE "${commands}" "3\n2\nИП Иванов\nПродукты\n1\n4\n5\n6\n0\n")
-execute_process(COMMAND "${APP}" "${DEMO}" 2026-10
+file(WRITE "${commands}" "3\n2\nИП Иванов\nПродукты\n1\n4\n5\n6\n0\n2\n")
+execute_process(COMMAND "${APP}" "${DEMO}" 2026-10 --session
     INPUT_FILE "${commands}" RESULT_VARIABLE code OUTPUT_VARIABLE menu_output
     ERROR_VARIABLE error ENCODING UTF-8 TIMEOUT 10)
 if(NOT code EQUAL 0)
     message(FATAL_ERROR "Interactive run failed: ${code} ${error}")
 endif()
-foreach(fragment "4 | Точно «ИП Иванов»" "категории назначены: 1"
-        "Продукты: 770,00" "Изменения хранятся только до закрытия")
+foreach(fragment "1 | Точно «ИП Иванов»" "категории назначены: 1"
+        "Продукты: 770,00" "7 — Сохранить")
     string(FIND "${menu_output}" "${fragment}" position)
     if(position EQUAL -1)
         message(FATAL_ERROR "Missing interactive output ${fragment}: ${menu_output}")

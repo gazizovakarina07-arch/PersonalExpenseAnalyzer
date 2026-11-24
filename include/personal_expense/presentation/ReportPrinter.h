@@ -5,5 +5,5 @@
 namespace personal_expense::presentation
 {
 std::string formatMoney(std::int64_t cents);
-void printReport(std::ostream& output, const application::MonthlyReport& report);
+void printReport(std::ostream& output, const application::MonthlyReport& report, bool concise = false);
 }

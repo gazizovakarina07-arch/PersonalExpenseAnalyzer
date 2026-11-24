@@ -8,7 +8,7 @@ namespace personal_expense::domain
 {
 
 // Правило сравнивает описание операции целиком.
-// Регистр, пробелы и остальные символы должны совпадать.
+// Регистр русского/латинского текста и е/ё игнорируются; пробелы значимы.
 class ExactDescriptionRule : public ICategorizationRule
 {
 public:

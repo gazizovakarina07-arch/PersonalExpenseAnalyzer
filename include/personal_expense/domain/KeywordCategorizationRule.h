@@ -12,8 +12,7 @@ namespace personal_expense::domain
 // Например, ключевое слово "Пятерочка" подходит
 // для описаний "Пятерочка" и "Пятерочка №123".
 //
-// Сравнение учитывает регистр:
-// "Пятерочка" и "пятерочка" считаются разным текстом.
+// Сравнение не учитывает русский/латинский регистр и различие е/ё.
 class KeywordCategorizationRule : public ICategorizationRule
 {
 public:
@@ -22,7 +21,7 @@ public:
     // символов ключевое слово будет запрещено.
     KeywordCategorizationRule(
         std::string keyword,
-        Category category);
+        Category category, bool wordBoundaries = false);
 
     // Операция подходит, если:
     // 1. Описание содержит ключевое слово.
@@ -36,6 +35,7 @@ public:
 private:
     // Текст, который ищем в описании.
     std::string keyword_;
+    bool wordBoundaries_;
 
     // Категория, которую предлагаем при совпадении.
     Category category_;

@@ -1,0 +1,3 @@
+// Сгенерировано CMake из default_rules.txt. Править исходный справочник.
+#pragma once
+inline constexpr const char* defaultRulesData = R"RULES(@DEFAULT_RULES_TEXT@)RULES";
