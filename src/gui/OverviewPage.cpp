@@ -1,7 +1,7 @@
 #include "personal_expense/gui/OverviewPage.h"
 #include "personal_expense/gui/CategoryTotalsWidget.h"
 #include "personal_expense/application/ReportGenerator.h"
-#include "personal_expense/presentation/ReportPrinter.h"
+#include "personal_expense/presentation/MoneyFormatter.h"
 
 #include <QComboBox>
 #include <QDate>
@@ -47,7 +47,7 @@ QFrame* makeCard(const QString& title, QLabel*& value, QWidget* parent)
 
 QString money(std::int64_t cents)
 {
-    // Используем то же точное форматирование копеек, что и консольный отчёт.
+    // Точное общее форматирование копеек для графического интерфейса.
     return QString::fromStdString(presentation::formatMoney(cents)) + " ₽";
 }
 }

@@ -1,5 +1,5 @@
 #include "personal_expense/gui/TransactionsTableModel.h"
-#include "personal_expense/presentation/ReportPrinter.h"
+#include "personal_expense/presentation/MoneyFormatter.h"
 #include <QBrush>
 #include <QColor>
 #include <limits>

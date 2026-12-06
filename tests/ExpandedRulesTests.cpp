@@ -2,9 +2,8 @@
 #include "personal_expense/domain/MatchingText.h"
 #include "personal_expense/domain/KeywordCategorizationRule.h"
 #include "personal_expense/domain/ExactDescriptionRule.h"
-#include "personal_expense/presentation/ConsoleMenu.h"
+#include "personal_expense/application/StatementMerger.h"
 #include <iostream>
-#include <sstream>
 #include <set>
 #include <stdexcept>
 
@@ -57,32 +56,37 @@ int main()
             {"Зачисление стипендии", "Стипендия"}, {"Проценты по вкладу", "Проценты"},
             {"Выплата кэшбэка", "Кэшбэк"}};
         for (const auto& e : incomes) values.push_back(operation(e.first, 100));
-        presentation::ConsoleMenu menu(values, 2026, 11);
-        menu.applyInitialRules();
+        application::ImportResult imported;
+        imported.transactions = values;
+        const auto initial = application::mergeStatement({}, imported, "catalogue-test", "test.csv");
+        values = initial.state.transactions;
         for (std::size_t i = 0; i < examples.size(); ++i)
             require(values[i].hasCategory() && values[i].category()->name() == examples[i].second, "wrong expense category");
         for (std::size_t i = examples.size(); i < unknownEnd; ++i)
             require(!values[i].hasCategory(), "ambiguous/sign mismatch classified");
         for (std::size_t i = 0; i < incomes.size(); ++i)
             require(values[unknownEnd + i].hasCategory() && values[unknownEnd + i].category()->name() == incomes[i].second, "wrong income category");
-        require(menu.snapshot().rules.empty(), "standard catalogue leaked into user storage");
+        require(initial.state.rules.empty(), "standard catalogue leaked into user storage");
 
         std::vector<Transaction> custom{operation("ПЯТЁРОЧКА"), operation("Пятерочка")};
         custom[1].assignCategory(Category("Ручная", CategoryType::Expense));
-        presentation::ConsoleMenu overrideMenu(custom, 2026, 11);
         std::vector<application::RuleDefinition> old{
             {application::RuleKind::Keyword, "Пятерочка", Category("Продукты", CategoryType::Expense)},
             {application::RuleKind::Keyword, "Аптека", Category("Здоровье", CategoryType::Expense)},
             {application::RuleKind::ExactDescription, "Зачисление зарплаты", Category("Зарплата", CategoryType::Income)},
             {application::RuleKind::ExactDescription, "пятерочка", Category("Мой выбор", CategoryType::Expense)}};
-        overrideMenu.importUserRules(old);
-        overrideMenu.applyInitialRules();
+        application::AppState previous;
+        previous.rules = application::reusableUserRules(old);
+        imported.transactions = custom;
+        const auto overridden = application::mergeStatement(previous, imported, "override-test", "custom.csv");
+        custom = overridden.state.transactions;
         require(custom[0].category()->name() == "Мой выбор" && custom[1].category()->name() == "Ручная", "priority/manual preservation failed");
-        require(overrideMenu.snapshot().rules.size() == 1, "legacy default conversion failed");
-        // Загруженные операции не перекатегоризируются даже при новом справочнике.
+        require(overridden.state.rules.size() == 1, "legacy default conversion failed");
+        // Старые операции не перекатегоризируются при импорте новых.
         application::AppState state{{operation("Магнит")}, old};
-        presentation::ConsoleMenu loaded(state, 2026, 11, "unused.db", {});
-        require(!state.transactions[0].hasCategory(), "load recategorized data");
+        imported.transactions = {operation("ГОРЗДРАВ")};
+        const auto extended = application::mergeStatement(state, imported, "another-file", "new.csv");
+        require(!extended.state.transactions[0].hasCategory(), "existing data recategorized");
         std::cout << "PASSED: expanded rules, " << defaults.size() << " defaults\n";
     }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

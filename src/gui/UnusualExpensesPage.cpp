@@ -1,6 +1,6 @@
 #include "personal_expense/gui/UnusualExpensesPage.h"
 #include "personal_expense/application/UnusualExpenseDetector.h"
-#include "personal_expense/presentation/ReportPrinter.h"
+#include "personal_expense/presentation/MoneyFormatter.h"
 #include <QComboBox>
 #include <QDate>
 #include <QHeaderView>

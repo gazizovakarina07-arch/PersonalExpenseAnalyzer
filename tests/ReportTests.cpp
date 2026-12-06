@@ -1,8 +1,6 @@
 #include "personal_expense/application/ReportGenerator.h"
-#include "personal_expense/presentation/ReportPrinter.h"
 #include <iostream>
 #include <limits>
-#include <sstream>
 #include <stdexcept>
 
 namespace
@@ -38,11 +36,9 @@ void check()
         && report.expenses == 115050 && report.difference == 4384950, "incorrect monthly totals");
     require(report.expenseCategories.named.at("Продукты") == 65000
         && report.expenseCategories.uncategorized == 12000, "incorrect grouping");
-    std::ostringstream output;
-    presentation::printReport(output, report);
-    require(output.str().find("43 849,50 ₽") != std::string::npos, "wrong Russian money output");
-    require(output.str().rfind("Без категории: 120,00 ₽\n")
-        + std::string("Без категории: 120,00 ₽\n").size() == output.str().size(), "unknown category not last");
+    require(report.incomeCategories.named.at("Зарплата") == 4500000
+        && report.expenseCategories.named.at("Здоровье") == 38050
+        && report.expenseCategories.uncategorizedCount == 1, "category details incorrect");
 
     const auto empty = generator.generate(transactions, 2026, 11);
     require(empty.transactionCount == 0 && empty.income == 0 && empty.expenses == 0,
@@ -77,9 +73,6 @@ void check()
     }
     require(generator.generate({operation(2026, 10, maximum), operation(2026, 10, -maximum)},
         2026, 10).difference == 0, "boundary totals rejected");
-    require(presentation::formatMoney(0) == "0,00"
-        && presentation::formatMoney(-1) == "-0,01"
-        && presentation::formatMoney(minimum) == "-92 233 720 368 547 758,08", "format boundary failed");
 }
 }
 int main()

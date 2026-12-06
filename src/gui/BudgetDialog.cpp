@@ -1,7 +1,7 @@
 #include "personal_expense/gui/BudgetDialog.h"
 #include "personal_expense/application/BudgetEditor.h"
 #include "personal_expense/application/DefaultRules.h"
-#include "personal_expense/presentation/ReportPrinter.h"
+#include "personal_expense/presentation/MoneyFormatter.h"
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QLabel>

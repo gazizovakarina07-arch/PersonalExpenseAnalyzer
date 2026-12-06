@@ -14,7 +14,7 @@ struct CategoryTotals
     std::int64_t uncategorized = 0;
     std::size_t uncategorizedCount = 0;
 };
-// Результат расчёта месяца. Расчёт выполняет ReportGenerator, вывод — ReportPrinter.
+// Результат расчёта месяца. ReportGenerator считает, страницы GUI отображают итоги.
 class Report
 {
 public:

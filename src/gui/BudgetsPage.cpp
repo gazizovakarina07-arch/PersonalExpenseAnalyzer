@@ -1,6 +1,6 @@
 #include "personal_expense/gui/BudgetsPage.h"
 #include "personal_expense/application/BudgetCalculator.h"
-#include "personal_expense/presentation/ReportPrinter.h"
+#include "personal_expense/presentation/MoneyFormatter.h"
 #include <QBrush>
 #include <QColor>
 #include <QComboBox>

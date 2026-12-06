@@ -1,5 +1,5 @@
 #include "personal_expense/gui/TransactionsPage.h"
-#include "personal_expense/presentation/ReportPrinter.h"
+#include "personal_expense/presentation/MoneyFormatter.h"
 #include <QComboBox>
 #include <QDate>
 #include <QHeaderView>
