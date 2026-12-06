@@ -26,10 +26,10 @@ struct ImportResult
     bool categoriesProvided = false;
 };
 
-class IStatementImporter
+class StatementImporter
 {
 public:
-    virtual ~IStatementImporter() = default;
+    virtual ~StatementImporter() = default;
 
     // Ошибки файла/заголовка выбрасывают исключение.
     // Ошибки отдельных операций возвращаются в ImportResult.

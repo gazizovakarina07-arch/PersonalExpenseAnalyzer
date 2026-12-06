@@ -32,8 +32,11 @@ add_library(expense_core STATIC
     src/application/RuleDefinition.cpp
     src/application/ReportGenerator.cpp
     src/application/BudgetCalculator.cpp
+    src/application/BudgetEditor.cpp
     src/application/UnusualExpenseDetector.cpp
     src/application/StatementMerger.cpp
+    src/application/OperationEditor.cpp
+    src/application/StatementImportService.cpp
     src/infrastructure/CsvStatementImporter.cpp
     src/infrastructure/CsvStatementExporter.cpp
     src/infrastructure/SqliteStorage.cpp
@@ -72,8 +75,100 @@ target_link_libraries(PersonalExpenseAnalyzer
         expense_core
 )
 
+# GUI включается явно: консоль и тесты можно собирать без установки Qt.
+option(PERSONAL_EXPENSE_BUILD_GUI "Build the Qt Widgets desktop application" OFF)
+if(PERSONAL_EXPENSE_BUILD_GUI)
+    find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
+    qt_add_executable(PersonalExpenseAnalyzerGui
+        src/gui/main.cpp
+        src/gui/MainWindow.cpp
+        include/personal_expense/gui/MainWindow.h
+        src/gui/OverviewPage.cpp
+        include/personal_expense/gui/OverviewPage.h
+        src/gui/CategoryTotalsWidget.cpp
+        include/personal_expense/gui/CategoryTotalsWidget.h
+        src/gui/TransactionsPage.cpp
+        include/personal_expense/gui/TransactionsPage.h
+        src/gui/TransactionsTableModel.cpp
+        include/personal_expense/gui/TransactionsTableModel.h
+        include/personal_expense/gui/ViewFilter.h
+        src/gui/CategoryDialog.cpp
+        include/personal_expense/gui/CategoryDialog.h
+        src/gui/RulesDialog.cpp
+        include/personal_expense/gui/RulesDialog.h
+        src/gui/ImportErrorsDialog.cpp
+        include/personal_expense/gui/ImportErrorsDialog.h
+        src/gui/ExportDialog.cpp
+        include/personal_expense/gui/ExportDialog.h
+        src/gui/BudgetsPage.cpp
+        include/personal_expense/gui/BudgetsPage.h
+        src/gui/BudgetDialog.cpp
+        include/personal_expense/gui/BudgetDialog.h
+        src/gui/UnusualExpensesPage.cpp
+        include/personal_expense/gui/UnusualExpensesPage.h
+        src/presentation/ReportPrinter.cpp
+    )
+    target_link_libraries(PersonalExpenseAnalyzerGui PRIVATE expense_core Qt6::Widgets)
+    set_target_properties(PersonalExpenseAnalyzerGui PROPERTIES
+        AUTOMOC TRUE
+        WIN32_EXECUTABLE TRUE
+        MACOSX_BUNDLE TRUE
+    )
+    if(MSVC)
+        target_compile_options(PersonalExpenseAnalyzerGui PRIVATE /utf-8)
+    endif()
+
+    # Подготовка папки приложения: exe вместе с библиотеками и плагинами Qt.
+    install(TARGETS PersonalExpenseAnalyzerGui
+        BUNDLE DESTINATION .
+        RUNTIME DESTINATION bin
+    )
+    qt_generate_deploy_app_script(
+        TARGET PersonalExpenseAnalyzerGui
+        OUTPUT_SCRIPT gui_deploy_script
+        NO_UNSUPPORTED_PLATFORM_ERROR
+    )
+    install(SCRIPT ${gui_deploy_script})
+endif()
+
 # Включение поддержки автоматических тестов CTest.
 enable_testing()
+add_executable(statement_import_service_tests tests/StatementImportServiceTests.cpp)
+target_link_libraries(statement_import_service_tests PRIVATE expense_core)
+if(MSVC)
+    target_compile_options(statement_import_service_tests PRIVATE /utf-8)
+endif()
+add_test(NAME statement_import_service_tests COMMAND statement_import_service_tests)
+if(PERSONAL_EXPENSE_BUILD_GUI)
+    add_executable(gui_table_tests
+        tests/GuiTableTests.cpp
+        src/gui/UnusualExpensesPage.cpp
+        include/personal_expense/gui/UnusualExpensesPage.h
+        src/gui/BudgetsPage.cpp
+        include/personal_expense/gui/BudgetsPage.h
+        src/gui/BudgetDialog.cpp
+        src/gui/ImportErrorsDialog.cpp
+        src/gui/ExportDialog.cpp
+        src/gui/CategoryDialog.cpp
+        src/gui/RulesDialog.cpp
+        src/gui/TransactionsTableModel.cpp
+        src/gui/TransactionsPage.cpp
+        include/personal_expense/gui/TransactionsPage.h
+        src/gui/OverviewPage.cpp
+        include/personal_expense/gui/OverviewPage.h
+        src/gui/CategoryTotalsWidget.cpp
+        src/presentation/ReportPrinter.cpp
+    )
+    set_target_properties(gui_table_tests PROPERTIES AUTOMOC TRUE)
+    target_link_libraries(gui_table_tests PRIVATE expense_core Qt6::Widgets)
+    if(MSVC)
+        target_compile_options(gui_table_tests PRIVATE /utf-8)
+    endif()
+    add_test(NAME gui_table_tests COMMAND "${CMAKE_COMMAND}"
+        "-DTEST_EXE=$<TARGET_FILE:gui_table_tests>"
+        "-DQT_BIN=$<TARGET_FILE_DIR:Qt6::Core>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/GuiTableTests.cmake")
+endif()
 add_executable(statement_merger_tests tests/StatementMergerTests.cpp)
 target_link_libraries(statement_merger_tests PRIVATE expense_core)
 add_test(NAME statement_merger_tests COMMAND statement_merger_tests)

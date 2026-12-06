@@ -1,7 +1,7 @@
 #pragma once
 #include "personal_expense/application/TransactionCategorizer.h"
 #include "personal_expense/application/AppState.h"
-#include "personal_expense/application/IStatementImporter.h"
+#include "personal_expense/application/StatementImporter.h"
 #include "personal_expense/presentation/BudgetMenu.h"
 #include <istream>
 #include <ostream>

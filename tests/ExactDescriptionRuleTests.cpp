@@ -48,7 +48,7 @@ int main()
         Category("Зарплата", CategoryType::Income));
 
     // Обращаемся к конкретному правилу через общий интерфейс.
-    const ICategorizationRule& interface = rule;
+    const CategorizationRule& interface = rule;
 
     const Transaction income =
         makeTransaction("Зачисление зарплаты", 4500000);

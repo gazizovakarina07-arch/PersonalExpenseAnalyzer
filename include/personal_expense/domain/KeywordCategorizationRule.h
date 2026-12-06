@@ -1,6 +1,6 @@
 #pragma once
 
-#include "personal_expense/domain/ICategorizationRule.h"
+#include "personal_expense/domain/CategorizationRule.h"
 
 #include <string>
 
@@ -13,7 +13,7 @@ namespace personal_expense::domain
 // для описаний "Пятерочка" и "Пятерочка №123".
 //
 // Сравнение не учитывает русский/латинский регистр и различие е/ё.
-class KeywordCategorizationRule : public ICategorizationRule
+class KeywordCategorizationRule : public CategorizationRule
 {
 public:
     // Получает текст для поиска и назначаемую категорию.

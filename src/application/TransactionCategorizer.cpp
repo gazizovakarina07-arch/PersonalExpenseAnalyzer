@@ -7,7 +7,7 @@ namespace personal_expense::application
 {
 
 void TransactionCategorizer::addRule(
-    std::unique_ptr<domain::ICategorizationRule> rule)
+    std::unique_ptr<domain::CategorizationRule> rule)
 {
     // nullptr не содержит объекта: вызывать его методы нельзя.
     if (!rule)

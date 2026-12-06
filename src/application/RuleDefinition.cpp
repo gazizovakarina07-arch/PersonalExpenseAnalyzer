@@ -5,7 +5,7 @@
 
 namespace personal_expense::application
 {
-std::unique_ptr<domain::ICategorizationRule> RuleDefinition::createRule() const
+std::unique_ptr<domain::CategorizationRule> RuleDefinition::createRule() const
 {
     switch (kind)
     {

@@ -124,7 +124,7 @@ void check()
     const auto original = sample();
     {
         SqliteStorage storage(path);
-        application::IStorage& interface = storage;
+        application::Storage& interface = storage;
         interface.save(original);
     }
     SqliteStorage reopened(path);

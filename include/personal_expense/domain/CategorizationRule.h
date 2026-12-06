@@ -7,12 +7,12 @@ namespace personal_expense::domain
 {
 
 // Общий интерфейс для всех правил категоризации.
-class ICategorizationRule
+class CategorizationRule
 {
 public:
     // Позволяет корректно уничтожать конкретные правила
     // через указатель на общий интерфейс.
-    virtual ~ICategorizationRule() = default;
+    virtual ~CategorizationRule() = default;
 
     // Проверяет, подходит ли операция под условие правила.
     // Не изменяет переданную транзакцию.

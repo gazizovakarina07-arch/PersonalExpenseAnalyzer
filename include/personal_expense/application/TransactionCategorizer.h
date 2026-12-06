@@ -1,6 +1,6 @@
 #pragma once
 
-#include "personal_expense/domain/ICategorizationRule.h"
+#include "personal_expense/domain/CategorizationRule.h"
 #include "personal_expense/domain/Transaction.h"
 
 #include <memory>
@@ -14,7 +14,7 @@ class TransactionCategorizer
 {
 public:
     // Передаёт владение правилом обработчику. Пустой указатель запрещён.
-    void addRule(std::unique_ptr<domain::ICategorizationRule> rule);
+    void addRule(std::unique_ptr<domain::CategorizationRule> rule);
 
     // true: этот вызов назначил категорию.
     // false: категория уже есть или подходящего правила нет.
@@ -22,7 +22,7 @@ public:
 
 private:
     // Порядок добавления определяет приоритет: первое совпадение побеждает.
-    std::vector<std::unique_ptr<domain::ICategorizationRule>> rules_;
+    std::vector<std::unique_ptr<domain::CategorizationRule>> rules_;
 };
 
 }

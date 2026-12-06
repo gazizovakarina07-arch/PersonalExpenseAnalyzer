@@ -1,6 +1,6 @@
 #pragma once
 #include "personal_expense/application/AppState.h"
-#include "personal_expense/application/IStatementImporter.h"
+#include "personal_expense/application/StatementImporter.h"
 
 namespace personal_expense::application
 {

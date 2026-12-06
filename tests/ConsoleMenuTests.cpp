@@ -1,12 +1,12 @@
 #include "personal_expense/presentation/ConsoleMenu.h"
-#include "personal_expense/application/IStorage.h"
+#include "personal_expense/application/Storage.h"
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
 #include <type_traits>
 
-static_assert(std::is_abstract_v<personal_expense::application::IStorage>);
-static_assert(std::has_virtual_destructor_v<personal_expense::application::IStorage>);
+static_assert(std::is_abstract_v<personal_expense::application::Storage>);
+static_assert(std::has_virtual_destructor_v<personal_expense::application::Storage>);
 
 namespace
 {

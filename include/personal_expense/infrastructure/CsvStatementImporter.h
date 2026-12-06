@@ -1,13 +1,13 @@
 #pragma once
 
-#include "personal_expense/application/IStatementImporter.h"
+#include "personal_expense/application/StatementImporter.h"
 
 #include <istream>
 
 namespace personal_expense::infrastructure
 {
 
-class CsvStatementImporter : public application::IStatementImporter
+class CsvStatementImporter : public application::StatementImporter
 {
 public:
     application::ImportResult importFile(

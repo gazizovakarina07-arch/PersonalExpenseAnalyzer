@@ -52,7 +52,7 @@ int main()
 
     // Работаем с конкретным правилом через общий интерфейс.
     // Это проверка полиморфного вызова matches().
-    const ICategorizationRule& interface = rule;
+    const CategorizationRule& interface = rule;
 
     const Transaction purchase =
         makeTransaction("Пятерочка", -65000);

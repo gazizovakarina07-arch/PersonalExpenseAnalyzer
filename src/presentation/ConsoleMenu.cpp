@@ -1,3 +1,4 @@
+#include "personal_expense/application/ReportGenerator.h"
 #include "personal_expense/presentation/ConsoleMenu.h"
 #include "personal_expense/presentation/ReportPrinter.h"
 #include "personal_expense/application/DefaultRules.h"

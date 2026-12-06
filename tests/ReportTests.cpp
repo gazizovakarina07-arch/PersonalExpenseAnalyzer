@@ -20,6 +20,12 @@ Transaction operation(int year, int month, std::int64_t amount,
 }
 void check()
 {
+    application::Report emptyReport(2026, 11);
+    require(emptyReport.income == 0 && emptyReport.transactionCount == 0, "report not initialized");
+    bool invalidReportRejected = false;
+    try { application::Report invalid(2026, 13); }
+    catch (const std::invalid_argument&) { invalidReportRejected = true; }
+    require(invalidReportRejected, "invalid report period accepted");
     application::ReportGenerator generator;
     const std::vector<Transaction> transactions{
         operation(2026, 10, 4500000, Category("Зарплата", CategoryType::Income)),

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "personal_expense/domain/ICategorizationRule.h"
+#include "personal_expense/domain/CategorizationRule.h"
 #include <memory>
 #include <string>
 
@@ -22,7 +22,7 @@ struct RuleDefinition
 
     // Восстанавливает работающее полиморфное правило из его настроек.
     // Конструктор конкретного правила проверяет текст.
-    std::unique_ptr<domain::ICategorizationRule> createRule() const;
+    std::unique_ptr<domain::CategorizationRule> createRule() const;
 };
 
 }

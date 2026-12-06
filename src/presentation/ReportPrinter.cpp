@@ -34,7 +34,7 @@ void printCategories(std::ostream& output, const application::CategoryTotals& to
         output << "  Без категории: " << formatMoney(totals.uncategorized) << " ₽\n";
 }
 }
-void printReport(std::ostream& output, const application::MonthlyReport& report, bool concise)
+void printReport(std::ostream& output, const application::Report& report, bool concise)
 {
     output << "\nОтчёт за " << std::setfill('0') << std::setw(4) << report.year
         << '-' << std::setw(2) << report.month << std::setfill(' ') << '\n'

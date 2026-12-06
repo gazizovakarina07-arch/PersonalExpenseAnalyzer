@@ -6,10 +6,10 @@ namespace personal_expense::application
 {
 // Контракт хранения. SQL, Windows и конкретный путь к базе здесь не нужны.
 // Путь будет передаваться конструктору конкретного SqliteStorage.
-class IStorage
+class Storage
 {
 public:
-    virtual ~IStorage() = default;
+    virtual ~Storage() = default;
 
     // Сохраняет полный снимок атомарно: при ошибке прежний снимок остаётся целым.
     // Это требование к будущей реализации, а не готовое сохранение в этом файле.

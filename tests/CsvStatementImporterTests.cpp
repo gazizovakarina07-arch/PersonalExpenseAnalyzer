@@ -112,7 +112,7 @@ void checkFatalErrors()
 void checkFileAndCategorization(const std::filesystem::path& fixture)
 {
     infrastructure::CsvStatementImporter importer;
-    const application::IStatementImporter& interface = importer;
+    const application::StatementImporter& interface = importer;
     auto result = interface.importFile(fixture);
     require(result.errors.empty() && result.transactions.size() == 4, "demo file import failed");
     application::TransactionCategorizer categorizer;

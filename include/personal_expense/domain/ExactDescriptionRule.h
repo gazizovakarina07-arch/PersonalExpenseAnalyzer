@@ -1,6 +1,6 @@
 #pragma once
 
-#include "personal_expense/domain/ICategorizationRule.h"
+#include "personal_expense/domain/CategorizationRule.h"
 
 #include <string>
 
@@ -9,7 +9,7 @@ namespace personal_expense::domain
 
 // Правило сравнивает описание операции целиком.
 // Регистр русского/латинского текста и е/ё игнорируются; пробелы значимы.
-class ExactDescriptionRule : public ICategorizationRule
+class ExactDescriptionRule : public CategorizationRule
 {
 public:
     // Получает ожидаемое описание и предлагаемую категорию.

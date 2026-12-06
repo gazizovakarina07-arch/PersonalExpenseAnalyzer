@@ -25,11 +25,11 @@ void addCategory(CategoryTotals& totals, const domain::Transaction& transaction,
     }
 }
 }
-MonthlyReport ReportGenerator::generate(
+Report ReportGenerator::generate(
     const std::vector<domain::Transaction>& transactions, int year, int month) const
 {
     const domain::Date firstDay(year, month, 1); // Проверка периода.
-    MonthlyReport report{firstDay.year(), firstDay.month()};
+    Report report{firstDay.year(), firstDay.month()};
     for (const auto& transaction : transactions)
     {
         if (transaction.date().year() != year || transaction.date().month() != month)

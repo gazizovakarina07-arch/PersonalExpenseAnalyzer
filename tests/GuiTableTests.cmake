@@ -1,0 +1,11 @@
+# Меняем окружение только процесса проверки, не системные настройки Windows.
+set(ENV{QT_QPA_PLATFORM} "offscreen")
+set(ENV{QT_PLUGIN_PATH} "${QT_BIN}/../plugins")
+if(WIN32)
+    set(ENV{PATH} "${QT_BIN};$ENV{PATH}")
+endif()
+execute_process(COMMAND "${TEST_EXE}" RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error)
+if(NOT result STREQUAL "0")
+    message(FATAL_ERROR "GUI table test failed (${result}): ${output} ${error}")
+endif()
+message(STATUS "${output}")
