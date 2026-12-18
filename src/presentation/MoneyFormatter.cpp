@@ -8,10 +8,10 @@ std::string formatMoney(std::int64_t cents)
     const auto magnitude = cents < 0
         ? static_cast<std::uint64_t>(-(cents + 1)) + 1
         : static_cast<std::uint64_t>(cents);
-    std::string rubles = std::to_string(magnitude / 100);
+    std::string rubles = std::to_string(magnitude / 100); // Получает целые рубли из копеек без погрешности double.
     for (std::size_t i = rubles.size(); i > 3; i -= 3)
         rubles.insert(i - 3, " ");
-    const auto remainder = magnitude % 100;
+    const auto remainder = magnitude % 100; // Остаток деления — копейки от 0 до 99.
     return (cents < 0 ? "-" : "") + rubles + ','
         + (remainder < 10 ? "0" : "") + std::to_string(remainder);
 }

@@ -15,8 +15,8 @@ int main(int argc, char* argv[])
     font.setPointSize(10);
     app.setFont(font);
 
-    personal_expense::gui::MainWindow window;
-    window.show();
+    personal_expense::gui::MainWindow window; // Конструктор MainWindow.cpp создаёт элементы окна и загружает сохранённые данные.
+    window.show(); // Показывает уже созданное окно, а не создаёт новое.
     // Цикл событий работает до закрытия последнего окна.
-    return app.exec();
+    return app.exec(); // Ожидает события и вызывает обработчики кликов до завершения приложения.
 }

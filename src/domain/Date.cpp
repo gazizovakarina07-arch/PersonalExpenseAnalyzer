@@ -24,7 +24,7 @@ int daysInMonth(int year, int month) noexcept
         31, 31, 30, 31, 30, 31
     };
 
-    if (month == 2 && isLeapYear(year))
+    if (month == 2 && isLeapYear(year)) // В високосном году у февраля 29 дней.
     {
         return 29;
     }
@@ -51,7 +51,7 @@ Date::Date(int year, int month, int day)
             "Месяц должен быть от 1 до 12");
     }
 
-    if (day_ < 1 || day_ > daysInMonth(year_, month_))
+    if (day_ < 1 || day_ > daysInMonth(year_, month_)) // Отклоняет несуществующий день, например 31 ноября.
     {
         throw std::invalid_argument(
             "День не существует в указанном месяце");

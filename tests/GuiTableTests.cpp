@@ -1,4 +1,5 @@
 #include "personal_expense/gui/OverviewPage.h"
+#include "personal_expense/gui/MainWindow.h"
 #include "personal_expense/gui/TransactionsPage.h"
 #include "personal_expense/gui/CategoryDialog.h"
 #include "personal_expense/gui/RulesDialog.h"
@@ -11,8 +12,10 @@
 #include "personal_expense/application/OperationEditor.h"
 #include "personal_expense/application/StatementMerger.h"
 #include "personal_expense/infrastructure/SqliteStorage.h"
-#include "personal_expense/infrastructure/CsvStatementImporter.h"
+#include "personal_expense/infrastructure/StatementImporter.h"
 #include <QFile>
+#include <QCheckBox>
+#include <QBrush>
 #include <QFileInfo>
 #include <QApplication>
 #include <QComboBox>
@@ -81,7 +84,7 @@ int main(int argc, char* argv[])
 #else
         const auto csvFile = std::filesystem::u8path(csvPath.toUtf8().toStdString());
 #endif
-        const auto reimported = infrastructure::CsvStatementImporter().importFile(csvFile);
+        const auto reimported = infrastructure::StatementImporter().importFile(csvFile);
         require(reimported.errors.empty() && reimported.transactions.size() == 4,
             "GUI CSV cannot be imported again");
         require(reimported.transactions[0].category()->name() == "Покупки; дом"
@@ -110,7 +113,7 @@ int main(int argc, char* argv[])
         accountExport.accept();
         require(accountExport.result() == QDialog::Accepted && accountExport.exportedCount() == 1,
             "export ignored account filter");
-        const auto accountCsv = infrastructure::CsvStatementImporter().importFile(csvFile.parent_path() / "account.csv");
+        const auto accountCsv = infrastructure::StatementImporter().importFile(csvFile.parent_path() / "account.csv");
         require(accountCsv.errors.empty() && accountCsv.transactions.size() == 1
             && accountCsv.transactions[0].account().name() == "Все счета"
             && accountCsv.transactions[0].description() == "Возврат",
@@ -142,7 +145,7 @@ int main(int argc, char* argv[])
         gui::TransactionsTableModel model;
         model.setTransactions(&rows);
         model.setFilter({2026,11,std::nullopt}, gui::OperationKind::All);
-        require(model.rowCount() == 4 && model.columnCount() == 5, "month filter failed");
+        require(model.rowCount() == 4 && model.columnCount() == 6, "month filter or status column failed");
         require(model.totals().income == 1020000 && model.totals().expenses == 100000,
             "table totals do not match filtered rows");
         require(!model.flags(model.index(0,0)).testFlag(Qt::ItemIsEditable), "read-only table became editable");
@@ -462,7 +465,107 @@ int main(int argc, char* argv[])
             "half-cent median rounded or displayed incorrectly");
         unusualPage.setTransactions(nullptr);
         require(!unusualPage.isEnabled() && unusualTable->model()->rowCount() == 0, "unload retained unusual rows");
-        std::cout << "PASSED: GUI filters, categories, rules and atomic editing\n";
+        // Ожидающие записи видны, но не попадают в суммы; общая проверка игнорирует месяц/счёт.
+        application::AppState reviewState;
+        reviewState.transactions.push_back(rows[0]);
+        reviewState.pending.push_back({rows[0], "first.csv"});
+        auto december = domain::Transaction(domain::Date(2026,12,17), "Вторая покупка", -70000, domain::Account("Наличные"));
+        reviewState.pending.push_back({december, "second.csv"});
+        reviewState.transactions.emplace_back(domain::Date(2027,1,1), "Январская покупка", -80000, domain::Account("Карта"));
+        reviewState.pending.push_back({reviewState.transactions.back(), "third.csv"});
+        gui::TransactionsPage reviewPage;
+        reviewPage.setTransactions(&reviewState.transactions, &reviewState.pending);
+        reviewPage.setFilter({2026,11,std::string("Карта")});
+        auto* reviewTable = reviewPage.findChild<QTableView*>("transactionsTable");
+        require(reviewTable->model()->rowCount() == 2, "pending missing from regular table");
+        int pendingRow = -1;
+        for (int i = 0; i < reviewTable->model()->rowCount(); ++i)
+            if (reviewTable->model()->index(i,0).data(gui::TransactionsTableModel::PendingRole).toBool()) pendingRow = i;
+        require(pendingRow >= 0 && reviewTable->model()->index(pendingRow,0).data(Qt::BackgroundRole).value<QBrush>().color() == QColor("#fff0f0"),
+            "possible duplicate not highlighted");
+        require(reviewPage.findChild<QLabel*>("transactionsTotals")->text().contains("900,00"),
+            "regular totals lost accepted amount");
+        reviewPage.showDuplicateReview();
+        require(reviewTable->model()->rowCount() == 3
+            && !reviewPage.findChild<QComboBox*>("transactionsMonth")->isEnabled(), "review limited to selected month/account");
+        auto* reviewProxy = qobject_cast<QSortFilterProxyModel*>(reviewTable->model());
+        auto* reviewModel = static_cast<gui::TransactionsTableModel*>(reviewProxy->sourceModel());
+        require(reviewModel->totals().expenses == 0, "pending counted in totals");
+        const auto reviewDb = std::filesystem::u8path(temporary.path().toUtf8().toStdString()) / "review.db";
+        infrastructure::SqliteStorage reviewStorage(reviewDb);
+        bool kept = false;
+        QObject::connect(&reviewPage, &gui::TransactionsPage::duplicatesActionRequested, &reviewPage,
+            [&](QList<qulonglong> indices, bool keep) {
+                std::vector<std::size_t> selected;
+                for (auto index : indices) selected.push_back(static_cast<std::size_t>(index));
+                application::OperationEditor::resolveDuplicates(reviewState, selected, keep, reviewStorage);
+                kept = keep;
+                reviewPage.setTransactions(&reviewState.transactions, &reviewState.pending);
+            });
+        reviewTable->sortByColumn(gui::TransactionsTableModel::Amount, Qt::DescendingOrder);
+        reviewTable->selectRow(0); // -700, а не первый индекс исходного массива.
+        reviewPage.findChild<QPushButton*>("keepDuplicate")->click();
+        require(kept && reviewState.transactions.back().description() == "Вторая покупка"
+            && reviewState.pending.size() == 2, "sorted review resolved wrong operation");
+        reviewTable->selectAll();
+        reviewPage.findChild<QPushButton*>("skipDuplicate")->click();
+        require(!kept && reviewState.pending.empty() && reviewStorage.load().pending.empty(), "bulk skip not saved");
+        reviewPage.findChild<QCheckBox*>("duplicatesOnly")->setChecked(false);
+        require(reviewPage.filter().month == 11 && reviewPage.filter().account == std::make_optional(std::string("Карта")),
+            "review destroyed normal filters");
+        // Главное окно: навигация из счётчика, сохранение выбора и обновление всех страниц.
+        // Изолируем путь профиля; настоящая база пользователя недоступна этому окну.
+        struct TestProfile
+        {
+            static const char* variable()
+            {
+#ifdef _WIN32
+                return "LOCALAPPDATA";
+#else
+                return "HOME";
+#endif
+            }
+            QByteArray previous = qgetenv(variable());
+            bool existed = qEnvironmentVariableIsSet(variable());
+            explicit TestProfile(const QString& path) { qputenv(variable(), path.toUtf8()); }
+            ~TestProfile() { if (existed) qputenv(variable(), previous); else qunsetenv(variable()); }
+        } testProfile(temporary.path());
+        auto profileFolder = std::filesystem::u8path(temporary.path().toUtf8().toStdString());
+#ifndef _WIN32
+        profileFolder /= "Library/Application Support";
+#endif
+        profileFolder /= "PersonalExpenseAnalyzer";
+        std::filesystem::create_directories(profileFolder);
+        infrastructure::SqliteStorage profileStorage(profileFolder / "personal_expenses.db");
+        application::AppState windowState;
+        windowState.transactions.push_back(rows[0]);
+        windowState.transactions.push_back(december);
+        windowState.pending.push_back({rows[0], "first.csv"});
+        windowState.pending.push_back({december, "second.csv"});
+        profileStorage.save(windowState);
+        gui::MainWindow window;
+        auto* windowStatus = window.findChild<QLabel*>("dataStatus");
+        require(windowStatus->text().contains("2"), "main window did not load pending count");
+        windowStatus->linkActivated("review");
+        auto* windowPage = window.findChild<gui::TransactionsPage*>();
+        auto* windowTable = windowPage->findChild<QTableView*>("transactionsTable");
+        require(window.findChild<QListWidget*>("navigation")->currentRow() == 1
+            && windowTable->model()->rowCount() == 2, "counter link did not open all-month review");
+        window.resize(1250, 780);
+        window.show(); app.processEvents();
+        const auto screenshot = qEnvironmentVariable("EXPENSE_TEST_SCREENSHOT");
+        if (!screenshot.isEmpty()) require(window.grab().save(screenshot), "screenshot capture failed");
+        windowTable->sortByColumn(gui::TransactionsTableModel::Amount, Qt::DescendingOrder);
+        windowTable->selectRow(0);
+        windowPage->findChild<QPushButton*>("keepDuplicate")->click();
+        require(profileStorage.load().transactions.size() == 3 && windowTable->model()->rowCount() == 1,
+            "main window keep not persisted/refreshed");
+        windowTable->selectAll();
+        windowPage->findChild<QPushButton*>("skipDuplicate")->click();
+        require(profileStorage.load().pending.empty() && windowTable->model()->rowCount() == 0
+            && windowStatus->isHidden(), "main window bulk skip left stale count");
+        window.close();
+        std::cout << "PASSED: GUI filters, categories, rules, duplicate review and atomic editing\n";
     }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

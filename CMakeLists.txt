@@ -33,7 +33,7 @@ add_library(expense_core STATIC
     src/application/StatementMerger.cpp
     src/application/OperationEditor.cpp
     src/application/StatementImportService.cpp
-    src/infrastructure/CsvStatementImporter.cpp
+    src/infrastructure/StatementImporter.cpp
     src/infrastructure/CsvStatementExporter.cpp
     src/infrastructure/SqliteStorage.cpp
     src/infrastructure/AppPaths.cpp
@@ -121,7 +121,7 @@ if(BUILD_TESTING)
     add_core_test(keyword_rule_tests tests/KeywordCategorizationRuleTests.cpp)
     add_core_test(exact_rule_tests tests/ExactDescriptionRuleTests.cpp)
     add_core_test(categorizer_tests tests/TransactionCategorizerTests.cpp)
-    add_core_test(csv_import_tests tests/CsvStatementImporterTests.cpp
+    add_core_test(csv_import_tests tests/StatementImporterTests.cpp
         "${CMAKE_CURRENT_SOURCE_DIR}/data/demo_statement.csv")
     add_core_test(report_tests tests/ReportTests.cpp)
     add_core_test(storage_tests tests/SqliteStorageTests.cpp)
@@ -140,6 +140,8 @@ if(BUILD_TESTING)
     if(PERSONAL_EXPENSE_BUILD_GUI)
         add_executable(gui_table_tests
             tests/GuiTableTests.cpp
+            src/gui/MainWindow.cpp
+            include/personal_expense/gui/MainWindow.h
             src/gui/UnusualExpensesPage.cpp
             include/personal_expense/gui/UnusualExpensesPage.h
             src/gui/BudgetsPage.cpp

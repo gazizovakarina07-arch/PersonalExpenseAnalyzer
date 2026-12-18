@@ -1,4 +1,5 @@
 #include "personal_expense/infrastructure/SqliteStorage.h"
+#include "personal_expense/application/StatementMerger.h"
 #ifdef _WIN32
 #include <winsqlite/winsqlite3.h>
 #else
@@ -14,7 +15,7 @@ namespace personal_expense::infrastructure
 namespace
 {
 constexpr int applicationId = 1346715905;
-constexpr int schemaVersion = 3;
+constexpr int schemaVersion = 4; // Номер структуры таблиц; checkSchema() сравнивает его с PRAGMA user_version.
 
 [[noreturn]] void fail(sqlite3* db, const char* action)
 {
@@ -37,14 +38,14 @@ public:
             sqlite3_close(db);
             throw std::runtime_error("Не удалось открыть базу SQLite: " + message);
         }
-        sqlite3_busy_timeout(db, 1000);
+        sqlite3_busy_timeout(db, 1000); // При занятой базе движок ждёт освобождения до 1000 миллисекунд.
     }
     ~Connection() { sqlite3_close(db); }
     Connection(const Connection&) = delete;
     Connection& operator=(const Connection&) = delete;
     void exec(const char* sql)
     {
-        if (sqlite3_exec(db, sql, nullptr, nullptr, nullptr) != SQLITE_OK)
+        if (sqlite3_exec(db, sql, nullptr, nullptr, nullptr) != SQLITE_OK) // Передаёт SQL движку SQLite для выполнения; ошибка станет исключением C++.
             fail(db, "Ошибка команды SQLite");
     }
 };
@@ -56,7 +57,7 @@ class Statement
 public:
     Statement(Connection& connection, const char* sql) : db_(connection.db)
     {
-        if (sqlite3_prepare_v2(db_, sql, -1, &statement_, nullptr) != SQLITE_OK)
+        if (sqlite3_prepare_v2(db_, sql, -1, &statement_, nullptr) != SQLITE_OK) // Подготавливает SQL; значения параметров ? будут переданы отдельно.
             fail(db_, "Не удалось подготовить SQL");
     }
     ~Statement() { sqlite3_finalize(statement_); }
@@ -64,7 +65,7 @@ public:
     Statement& operator=(const Statement&) = delete;
     void integer(int position, std::int64_t value)
     {
-        if (sqlite3_bind_int64(statement_, position, value) != SQLITE_OK)
+        if (sqlite3_bind_int64(statement_, position, value) != SQLITE_OK) // Передаёт число в параметр ?; номера параметров начинаются с 1.
             fail(db_, "Ошибка привязки числа");
     }
     void text(int position, const std::string& value)
@@ -82,16 +83,16 @@ public:
     }
     bool next()
     {
-        const int result = sqlite3_step(statement_);
-        if (result == SQLITE_ROW) return true;
-        if (result == SQLITE_DONE) return false;
+        const int result = sqlite3_step(statement_); // Выполняет INSERT либо получает очередную строку SELECT.
+        if (result == SQLITE_ROW) return true; // Есть строка результата; её поля можно получить через integer()/text().
+        if (result == SQLITE_DONE) return false; // Выполнение закончено, следующей строки результата нет.
         fail(db_, "Ошибка выполнения SQL");
     }
     void execute()
     {
         if (next()) throw std::runtime_error("Неожиданный результат записи SQLite");
         if (sqlite3_reset(statement_) != SQLITE_OK) fail(db_, "Ошибка сброса SQL");
-        sqlite3_clear_bindings(statement_);
+        sqlite3_clear_bindings(statement_); // Убирает параметры перед повторным использованием подготовленного INSERT.
     }
     bool isNull(int column) const { return sqlite3_column_type(statement_, column) == SQLITE_NULL; }
     std::int64_t integer(int column) const
@@ -116,10 +117,10 @@ class AtomicTransaction
     bool committed_ = false;
 public:
     AtomicTransaction(Connection& connection, bool writing) : connection_(connection)
-    { connection_.exec(writing ? "BEGIN IMMEDIATE" : "BEGIN"); }
+    { connection_.exec(writing ? "BEGIN IMMEDIATE" : "BEGIN"); } // Начинает группу SQL-команд с общим завершением COMMIT или ROLLBACK.
     ~AtomicTransaction()
     {
-        if (!committed_) sqlite3_exec(connection_.db, "ROLLBACK", nullptr, nullptr, nullptr);
+        if (!committed_) sqlite3_exec(connection_.db, "ROLLBACK", nullptr, nullptr, nullptr); // При выходе без успешного commit() отменяет изменения транзакции.
     }
     void commit() { connection_.exec("COMMIT"); committed_ = true; }
 };
@@ -158,18 +159,32 @@ PRAGMA user_version=3;
 )SQL");
 }
 
+void addDuplicateHistoryTable(Connection& connection)
+{
+    connection.exec(R"SQL(
+CREATE TABLE duplicate_history(
+ year INTEGER NOT NULL, month INTEGER NOT NULL, day INTEGER NOT NULL,
+ description TEXT NOT NULL, amount INTEGER NOT NULL, account_name TEXT NOT NULL,
+ observed INTEGER NOT NULL CHECK(typeof(observed)='integer' AND observed>0),
+ rejected INTEGER NOT NULL CHECK(typeof(rejected)='integer' AND rejected>=0 AND rejected<=observed),
+ PRIMARY KEY(year,month,day,description,amount,account_name));
+PRAGMA user_version=4;
+)SQL");
+}
+
 void checkSchema(Connection& connection, bool allowCreate)
 {
     const auto id = scalar(connection, "PRAGMA application_id");
     const auto version = scalar(connection, "PRAGMA user_version");
     if (id == applicationId && version == schemaVersion) return;
-    if (id == applicationId && (version == 1 || version == 2))
+    if (id == applicationId && version >= 1 && version <= 3)
     {
         // Чтение старой базы не меняет её. Обновление входит в транзакцию save.
         if (allowCreate)
         {
             if (version == 1) addBudgetsTable(connection);
-            addImportsTables(connection);
+            if (version < 3) addImportsTables(connection);
+            addDuplicateHistoryTable(connection);
         }
         return;
     }
@@ -196,6 +211,7 @@ PRAGMA user_version=1;
 )SQL");
     addBudgetsTable(connection);
     addImportsTables(connection);
+    addDuplicateHistoryTable(connection);
 }
 
 int categoryCode(domain::CategoryType type)
@@ -225,12 +241,12 @@ SqliteStorage::SqliteStorage(std::filesystem::path path) : path_(std::move(path)
 
 void SqliteStorage::save(const application::AppState& state)
 {
-    Connection connection(path_, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE);
+    Connection connection(path_, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE); // Открывает базу для записи и разрешает создать отсутствующий файл.
     connection.exec("PRAGMA foreign_keys=ON");
     AtomicTransaction transaction(connection, true);
-    checkSchema(connection, true);
+    checkSchema(connection, true); // Проверяет принадлежность базы анализатору; создаёт таблицы или обновляет поддерживаемую старую схему.
     // Удаление и запись входят в одну транзакцию: старый снимок не теряется при ошибке.
-    connection.exec("DELETE FROM imported_files; DELETE FROM pending_operations; DELETE FROM budgets; DELETE FROM categorization_rules; DELETE FROM transactions; DELETE FROM categories; DELETE FROM accounts;");
+    connection.exec("DELETE FROM duplicate_history; DELETE FROM imported_files; DELETE FROM pending_operations; DELETE FROM budgets; DELETE FROM categorization_rules; DELETE FROM transactions; DELETE FROM categories; DELETE FROM accounts;");
     Statement accountInsert(connection, "INSERT INTO accounts(id,name) VALUES(?,?)");
     Statement categoryInsert(connection, "INSERT INTO categories(id,name,type) VALUES(?,?,?)");
     std::map<std::string, std::int64_t> accounts;
@@ -239,7 +255,8 @@ void SqliteStorage::save(const application::AppState& state)
     {
         const auto found = accounts.find(account.name());
         if (found != accounts.end()) return found->second;
-        const auto id = static_cast<std::int64_t>(accounts.size()) + 1;
+
+                const auto id = static_cast<std::int64_t>(accounts.size()) + 1;
         accountInsert.integer(1, id); accountInsert.text(2, account.name()); accountInsert.execute();
         accounts.emplace(account.name(), id);
         return id;
@@ -255,7 +272,7 @@ void SqliteStorage::save(const application::AppState& state)
         categories.emplace(key, id);
         return id;
     };
-    Statement operation(connection, "INSERT INTO transactions VALUES(?,?,?,?,?,?,?,?)");
+    Statement operation(connection, "INSERT INTO transactions VALUES(?,?,?,?,?,?,?,?)"); // Готовит запись операции; цикл ниже заполнит восемь параметров.
     std::int64_t position = 0;
     for (const auto& item : state.transactions)
     {
@@ -264,8 +281,8 @@ void SqliteStorage::save(const application::AppState& state)
         operation.integer(4, item.date().day()); operation.text(5, item.description());
         operation.integer(6, item.amountCents()); operation.integer(7, accountId(item.account()));
         if (item.hasCategory()) operation.integer(8, categoryId(*item.category()));
-        else operation.null(8);
-        operation.execute();
+        else operation.null(8); // Отсутствие категории записывается SQL-значением NULL, а не названием «Без категории».
+        operation.execute(); // Через next() вызывает sqlite3_step(): здесь выполняется INSERT текущей операции.
     }
     Statement rule(connection, "INSERT INTO categorization_rules VALUES(?,?,?,?)");
     position = 0;
@@ -301,13 +318,26 @@ void SqliteStorage::save(const application::AppState& state)
         if (t.hasCategory()) pending.integer(8, categoryId(*t.category())); else pending.null(8);
         pending.text(9, item.sourceName); pending.execute();
     }
+    Statement history(connection, "INSERT INTO duplicate_history VALUES(?,?,?,?,?,?,?,?)");
+    for (const auto& entry : state.duplicateHistory)
+    {
+        const auto& key = entry.first;
+        // Проверяем предметные поля ключа теми же конструкторами, что и операции.
+        const domain::Transaction valid(domain::Date(std::get<0>(key), std::get<1>(key), std::get<2>(key)),
+            std::get<3>(key), std::get<4>(key), domain::Account(std::get<5>(key)));
+        history.integer(1, std::get<0>(key)); history.integer(2, std::get<1>(key));
+        history.integer(3, std::get<2>(key)); history.text(4, std::get<3>(key));
+        history.integer(5, std::get<4>(key)); history.text(6, std::get<5>(key));
+        history.integer(7, entry.second.observed); history.integer(8, entry.second.rejected);
+        history.execute();
+    }
     transaction.commit();
 }
 
 application::AppState SqliteStorage::load() const
 {
     // Без CREATE: опечатка в пути не создаёт пустую базу вместо старых данных.
-    Connection connection(path_, SQLITE_OPEN_READONLY);
+    Connection connection(path_, SQLITE_OPEN_READONLY); // Загрузка открывает только существующий файл и только для чтения.
     AtomicTransaction transaction(connection, false);
     checkSchema(connection, false);
     Statement integrity(connection, "PRAGMA quick_check");
@@ -326,7 +356,7 @@ application::AppState SqliteStorage::load() const
     application::AppState result;
     Statement operation(connection,
         "SELECT year,month,day,description,amount,account_id,category_id FROM transactions ORDER BY id");
-    while (operation.next())
+    while (operation.next()) // Получает строки SELECT по очереди и восстанавливает объекты Transaction в памяти.
     {
         std::optional<domain::Category> category;
         if (!operation.isNull(6)) category = categories.at(operation.integer(6));
@@ -366,6 +396,23 @@ application::AppState SqliteStorage::load() const
                 accounts.at(pending.integer(5)), category), pending.text(7)});
         }
     }
+    if (scalar(connection, "PRAGMA user_version") >= 4)
+    {
+        Statement history(connection, "SELECT year,month,day,description,amount,account_name,observed,rejected FROM duplicate_history");
+        while (history.next())
+        {
+            const domain::Transaction valid(domain::Date(datePart(history.integer(0)),
+                datePart(history.integer(1)), datePart(history.integer(2))),
+                history.text(3), history.integer(4), domain::Account(history.text(5)));
+            const auto observed = history.integer(6), rejected = history.integer(7);
+            if (observed <= 0 || rejected < 0 || rejected > observed)
+                throw std::runtime_error("Повреждена история проверки повторов");
+            if (!result.duplicateHistory.emplace(application::operationKey(valid),
+                application::DuplicateHistory{observed, rejected}).second)
+                throw std::runtime_error("Повторяющийся ключ истории импорта");
+        }
+    }
+    else application::upgradeDuplicateHistory(result); // StatementMerger.cpp восстанавливает историю повторов старой базы в памяти.
     transaction.commit();
     return result;
 }

@@ -1,6 +1,7 @@
 #include "personal_expense/gui/TransactionsPage.h"
 #include "personal_expense/presentation/MoneyFormatter.h"
 #include <QComboBox>
+#include <QCheckBox>
 #include <QDate>
 #include <QHeaderView>
 #include <QHBoxLayout>
@@ -89,18 +90,33 @@ TransactionsPage::TransactionsPage(QWidget* parent) : QWidget(parent)
     categoryLayout->addWidget(category_, 1);
     layout->addLayout(categoryLayout);
 
+    auto* review = new QHBoxLayout;
+    reviewOnly_ = new QCheckBox("Требуют проверки — все месяцы", this);
+    reviewOnly_->setObjectName("duplicatesOnly");
+    review->addWidget(reviewOnly_, 1);
+    keepDuplicate_ = new QPushButton("Оставить операцию", this);
+    keepDuplicate_->setObjectName("keepDuplicate");
+    keepDuplicate_->setToolTip("Добавить выбранные возможные повторы как отдельные операции");
+    skipDuplicate_ = new QPushButton("Это повтор", this);
+    skipDuplicate_->setObjectName("skipDuplicate");
+    skipDuplicate_->setToolTip("Пропустить только выбранные ожидающие записи; учтённые операции сохраняются");
+    review->addWidget(keepDuplicate_);
+    review->addWidget(skipDuplicate_);
+    layout->addLayout(review);
+
     model_ = new TransactionsTableModel(this);
     auto* proxy = new QSortFilterProxyModel(this);
     proxy->setSourceModel(model_);
     proxy->setSortRole(TransactionsTableModel::SortRole);
     proxy->setSortCaseSensitivity(Qt::CaseInsensitive);
     auto* table = new QTableView(this);
+    table_ = table;
     table->setObjectName("transactionsTable");
     table->setAccessibleName("Таблица операций");
-    table->setModel(proxy);
+    table->setModel(proxy); // Таблица показывает строки через сортирующую proxy-модель, связанную с TransactionsTableModel.
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
-    table->setSelectionMode(QAbstractItemView::SingleSelection);
+    table->setSelectionMode(QAbstractItemView::ExtendedSelection);
     table->setAlternatingRowColors(true);
     table->setWordWrap(false);
     table->setSortingEnabled(true);
@@ -112,9 +128,11 @@ TransactionsPage::TransactionsPage(QWidget* parent) : QWidget(parent)
     table->setColumnWidth(TransactionsTableModel::Amount, 155);
     table->setColumnWidth(TransactionsTableModel::Account, 120);
     table->setColumnWidth(TransactionsTableModel::Category, 145);
+    table->setColumnWidth(TransactionsTableModel::Status, 155);
     table->verticalHeader()->setVisible(false);
     auto categoryMenu = [this, table](const QModelIndex& index) {
-        if (!index.isValid() || index.column() != TransactionsTableModel::Category) return;
+        if (!index.isValid() || index.data(TransactionsTableModel::PendingRole).toBool()
+            || index.column() != TransactionsTableModel::Category) return;
         // Роль прокси возвращает позицию исходной операции даже после сортировки.
         const auto source = index.data(TransactionsTableModel::TransactionIndexRole).toULongLong();
         QMenu menu(table);
@@ -132,12 +150,28 @@ TransactionsPage::TransactionsPage(QWidget* parent) : QWidget(parent)
         categoryMenu(table->currentIndex());
     });
     layout->addWidget(table, 1);
+    auto selectionChanged = [this] {
+        const bool available = !selectedDuplicates().isEmpty();
+        keepDuplicate_->setEnabled(available);
+        skipDuplicate_->setEnabled(available);
+    };
+    connect(table->selectionModel(), &QItemSelectionModel::selectionChanged, this, selectionChanged);
+    connect(model_, &QAbstractItemModel::modelReset, this, selectionChanged);
+    connect(reviewOnly_, &QCheckBox::toggled, this, [this] { refresh(); });
+    connect(keepDuplicate_, &QPushButton::clicked, this, [this] {
+        emit duplicatesActionRequested(selectedDuplicates(), true); // Сигнал в MainWindow.cpp: выбранные ожидающие экземпляры нужно принять.
+    });
+    connect(skipDuplicate_, &QPushButton::clicked, this, [this] {
+        emit duplicatesActionRequested(selectedDuplicates(), false); // Сигнал в MainWindow.cpp: выбранные экземпляры признаны повторами.
+    });
+    selectionChanged();
     status_ = new QLabel(this);
     status_->setObjectName("transactionsTotals");
     status_->setTextFormat(Qt::PlainText);
     status_->setWordWrap(true);
     layout->addWidget(status_);
     setStyleSheet(R"(
+        QPushButton:disabled { background-color: #e2e8f0; color: #64748b; border: 1px solid #cbd5e1; }
         QComboBox, QSpinBox { background-color: white; padding: 8px; border: 1px solid #cbd5e1; border-radius: 5px; }
         QTableView { background-color: white; alternate-background-color: #f0f4fc;
             gridline-color: #e1e7f0; selection-background-color: #e6eeff; selection-color: #17233b; }
@@ -164,11 +198,15 @@ ViewFilter TransactionsPage::filter() const
     return value;
 }
 
-void TransactionsPage::setTransactions(const std::vector<domain::Transaction>* transactions)
+void TransactionsPage::setTransactions(const std::vector<domain::Transaction>* transactions,
+    const std::vector<application::PendingOperation>* pending)
 {
     const auto previousFilter = filter();
     const auto previousCategory = categoryFilter();
     transactions_ = transactions;
+    pending_ = transactions ? pending : nullptr;
+    reviewOnly_->setText(QString("Требуют проверки — все месяцы (%1)")
+        .arg(pending_ ? static_cast<qulonglong>(pending_->size()) : 0));
     setEnabled(transactions != nullptr);
     {
         const QSignalBlocker blocker(account_);
@@ -176,6 +214,7 @@ void TransactionsPage::setTransactions(const std::vector<domain::Transaction>* t
         account_->addItem("Все счета");
         std::set<std::string> names;
         if (transactions) for (const auto& t : *transactions) names.insert(t.account().name());
+        if (pending_) for (const auto& p : *pending_) names.insert(p.transaction.account().name());
         for (const auto& name : names)
         {
             const auto text = QString::fromStdString(name);
@@ -190,6 +229,8 @@ void TransactionsPage::setTransactions(const std::vector<domain::Transaction>* t
         std::set<std::string> names;
         if (transactions) for (const auto& t : *transactions)
             if (t.hasCategory()) names.insert(t.category()->name());
+        if (pending_) for (const auto& p : *pending_)
+            if (p.transaction.hasCategory()) names.insert(p.transaction.category()->name());
         // Если последнюю операцию выбранной категории изменили, фильтр остаётся:
         // показываем пустой результат вместо неожиданного сброса на все операции.
         if (previousCategory.selection == CategorySelection::Named) names.insert(previousCategory.name);
@@ -205,7 +246,7 @@ void TransactionsPage::setTransactions(const std::vector<domain::Transaction>* t
         }
         category_->setCurrentIndex(selected);
     }
-    model_->setTransactions(transactions);
+    model_->setTransactions(transactions, pending_);
     setFilter(previousFilter);
 }
 
@@ -216,6 +257,19 @@ CategoryFilter TransactionsPage::categoryFilter() const
     if (value.selection == CategorySelection::Named)
         value.name = category_->currentData(Qt::UserRole + 1).toString().toStdString();
     return value;
+}
+
+void TransactionsPage::showDuplicateReview()
+{ reviewOnly_->setChecked(true); }
+
+QList<qulonglong> TransactionsPage::selectedDuplicates() const
+{
+    QList<qulonglong> indices;
+    if (!table_ || !table_->selectionModel()) return indices;
+    for (const auto& row : table_->selectionModel()->selectedRows())
+        if (row.data(TransactionsTableModel::PendingRole).toBool())
+            indices.push_back(row.data(TransactionsTableModel::TransactionIndexRole).toULongLong());
+    return indices;
 }
 
 void TransactionsPage::setFilter(const ViewFilter& value)
@@ -247,8 +301,11 @@ void TransactionsPage::changeMonth(int offset)
 void TransactionsPage::refresh()
 {
     const auto value = filter();
-    previous_->setEnabled(!(value.year == 1 && value.month == 1));
-    next_->setEnabled(!(value.year == 9999 && value.month == 12));
+    const bool review = reviewOnly_->isChecked();
+    month_->setEnabled(!review); year_->setEnabled(!review);
+    account_->setEnabled(!review); kind_->setEnabled(!review); category_->setEnabled(!review);
+    previous_->setEnabled(!review && !(value.year == 1 && value.month == 1));
+    next_->setEnabled(!review && !(value.year == 9999 && value.month == 12));
     if (!transactions_)
     {
         status_->setText("Сохранённые данные недоступны. Подробности — в разделе «Обзор».");
@@ -256,17 +313,30 @@ void TransactionsPage::refresh()
     }
     try
     {
-        model_->setFilter(value, static_cast<OperationKind>(kind_->currentData().toInt()), categoryFilter());
+        model_->setReviewOnly(review);
+        model_->setFilter(value, static_cast<OperationKind>(kind_->currentData().toInt()), categoryFilter()); // Модель отбирает строки по периоду, счёту, доходу/расходу и категории.
+        if (review)
+        {
+            status_->setText(QString("На проверке: %1. Все месяцы и счета.\n"
+                "До решения эти записи не учтены в итогах. Можно выбрать несколько строк (Ctrl / Shift) или все (Ctrl+A).")
+                .arg(model_->rowCount()));
+            return;
+        }
         const auto& totals = model_->totals();
         const auto income = totals.incomeOverflow ? QString("не удалось рассчитать")
             : QString::fromStdString(presentation::formatMoney(totals.income)) + " ₽";
         const auto expenses = totals.expenseOverflow ? QString("не удалось рассчитать")
             : QString::fromStdString(presentation::formatMoney(totals.expenses)) + " ₽";
-        status_->setText(QString("Операций по выбранным фильтрам: %1\nРасходы: %2   |   Доходы: %3")
-            .arg(model_->rowCount()).arg(expenses, income)
+        int waiting = 0;
+        for (int row = 0; row < model_->rowCount(); ++row)
+            if (model_->index(row, 0).data(TransactionsTableModel::PendingRole).toBool()) ++waiting;
+        status_->setText(QString("Учтено операций по выбранным фильтрам: %1   |   На проверке: %4\nРасходы: %2   |   Доходы: %3")
+            .arg(model_->rowCount() - waiting).arg(expenses, income).arg(waiting)
             + (model_->rowCount() == 0 ? "\nОпераций нет." : "")
             + (totals.incomeOverflow || totals.expenseOverflow
-                ? "\nИтоговая сумма превышает допустимый диапазон. Список операций доступен." : ""));
+                ? "\nИтоговая сумма превышает допустимый диапазон. Список операций доступен." : "")
+            + (pending_ && !pending_->empty()
+                ? "\nКрасные строки — возможные повторы; в суммы не включены. Выберите строку и решение." : ""));
     }
     catch (const std::exception&)
     {

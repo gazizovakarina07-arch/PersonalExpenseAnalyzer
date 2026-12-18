@@ -20,14 +20,14 @@ std::u32string matchingText(const std::string& utf8)
 }
 bool containsMatchingText(const std::string& description, const std::string& pattern, bool boundaries)
 {
-    const auto text = matchingText(description);
-    const auto sought = matchingText(pattern);
+    const auto text = matchingText(description); // Получает копию описания с малыми буквами и е вместо ё; исходную операцию не меняет.
+    const auto sought = matchingText(pattern); // Так же подготавливает искомый текст, чтобы сравнение было одинаковым.
     if (sought.empty()) return false;
     const auto letter = [](char32_t c) {
         return (c >= U'a' && c <= U'z') || (c >= U'а' && c <= U'я')
             || (c >= U'0' && c <= U'9') || c == U'_';
     };
-    for (auto position = text.find(sought); position != std::u32string::npos;
+    for (auto position = text.find(sought); position != std::u32string::npos; // Ищет совпадения; npos означает, что очередное совпадение не найдено.
         position = text.find(sought, position + 1))
     {
         const auto end = position + sought.size();

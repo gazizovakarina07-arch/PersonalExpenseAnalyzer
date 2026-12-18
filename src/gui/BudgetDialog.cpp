@@ -97,8 +97,8 @@ void BudgetDialog::accept()
             return current.year() == year_ && current.month() == month_ && current.category().name() == name.toStdString();
         }))
             throw std::invalid_argument("Бюджет этой категории уже есть. Выберите его в таблице и нажмите «Изменить лимит».");
-        const auto limit = application::BudgetEditor::parseLimit(limit_->text().trimmed().toStdString());
-        budget_.emplace(domain::Category(name.toStdString(), domain::CategoryType::Expense), year_, month_, limit);
+        const auto limit = application::BudgetEditor::parseLimit(limit_->text().trimmed().toStdString()); // BudgetEditor.cpp превращает введённые рубли в копейки и проверяет лимит.
+        budget_.emplace(domain::Category(name.toStdString(), domain::CategoryType::Expense), year_, month_, limit); // Создаёт проверенный Budget; сохраняет его позже обработчик MainWindow.cpp.
         QDialog::accept();
     }
     catch (const std::exception& e)

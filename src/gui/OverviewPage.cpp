@@ -259,7 +259,7 @@ void OverviewPage::clearValues()
 
 void OverviewPage::refreshReport()
 {
-    clearValues(); // При ошибке новые фильтры не должны показывать старые суммы.
+    clearValues(); // При ошибке новые фильтры не должны показывать старые суммы. Сначала убирает прежний результат с экрана.
     if (!transactions_) return;
     const int year = year_->value();
     const int month = month_->currentData().toInt();
@@ -273,18 +273,18 @@ void OverviewPage::refreshReport()
         {
             const auto name = account.toString().toStdString();
             for (const auto& t : *transactions_)
-                if (t.account().name() == name && t.date().year() == year && t.date().month() == month)
+                if (t.account().name() == name && t.date().year() == year && t.date().month() == month) // Для конкретного счёта отбирает его операции текущего периода.
                     selected.push_back(t);
         }
-        const auto report = application::ReportGenerator().generate(
+        const auto report = application::ReportGenerator().generate( // ReportGenerator.cpp получает список, год и месяц и возвращает готовые итоги.
             account.isValid() ? selected : *transactions_, year, month);
-        income_->setText(money(report.income));
-        expenses_->setText(money(report.expenses));
-        difference_->setText(money(report.difference));
+        income_->setText(money(report.income)); // Форматирует копейки и меняет надпись дохода; расчёт уже выполнен.
+        expenses_->setText(money(report.expenses)); // Показывает положительную общую сумму расходов.
+        difference_->setText(money(report.difference)); // Показывает доходы минус расходы, а не банковский остаток.
         count_->setText(QString("Операций за выбранный месяц: %1")
             .arg(static_cast<qulonglong>(report.transactionCount)));
-        expenseCategories_->showReport(report);
-        incomeCategories_->showReport(report);
+        expenseCategories_->showReport(report); // CategoryTotalsWidget.cpp создаёт строки и полосы расходных категорий.
+        incomeCategories_->showReport(report); // Отдельный виджет показывает категории доходов.
         if (transactions_->empty())
             message_->setText("У вас пока нет сохранённых операций.");
         else if (report.transactionCount == 0)

@@ -6,7 +6,7 @@
 #include "personal_expense/application/UnusualExpenseDetector.h"
 #include "personal_expense/infrastructure/SqliteStorage.h"
 #include "personal_expense/infrastructure/CsvStatementExporter.h"
-#include "personal_expense/infrastructure/CsvStatementImporter.h"
+#include "personal_expense/infrastructure/StatementImporter.h"
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -93,10 +93,10 @@ int main()
             + "2026-10-02;Пятерочка;-500.00;Карта\n"
               "2026-11-05;ИП Соколов;-350.00;Карта\n");
         const auto added = importer.importFile(restored, overlap, storage);
-        require(added.added == 1 && added.pending == 1 && restored.pending.size() == 1
+        require(added.added == 1 && added.pending == 0 && added.matched == 1 && restored.pending.empty()
             && restored.transactions.back().category()->name() == "Такси", "rule reuse or overlap failed");
         restored = storage.load();
-        require(restored.transactions.size() == 7 && restored.pending.size() == 1
+        require(restored.transactions.size() == 7 && restored.pending.empty()
             && restored.importedContents.size() == 2, "second restart lost import state");
 
         const auto report = application::ReportGenerator().generate(restored.transactions, 2026, 10);
@@ -112,7 +112,7 @@ int main()
         const auto exported = files.root / fs::u8path("Копия октября.csv");
         require(infrastructure::CsvStatementExporter().exportMonth(exported, restored.transactions, 2026, 10) == 4,
             "workflow export count incorrect");
-        const auto checked = infrastructure::CsvStatementImporter().importFile(exported);
+        const auto checked = infrastructure::StatementImporter().importFile(exported);
         require(checked.categoriesProvided && checked.errors.empty() && checked.transactions.size() == 4,
             "export cannot be read back");
         for (std::size_t i = 0; i < checked.transactions.size(); ++i)
@@ -132,7 +132,7 @@ int main()
         const auto copiedReport = application::ReportGenerator().generate(copyStorage.load().transactions, 2026, 10);
         require(copiedReport.income == report.income && copiedReport.expenses == report.expenses
             && copied.transactions[1].category()->name() == "Дом", "new profile lost exported categories");
-        require(storage.load().pending.size() == 1 && storage.load().transactions.size() == 7,
+        require(storage.load().pending.empty() && storage.load().transactions.size() == 7,
             "export changed original database");
         std::cout << "PASSED: import, edit, rules, budgets, restart, report and export\n";
         return 0;

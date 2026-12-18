@@ -82,13 +82,13 @@ const std::optional<Category>& Transaction::category() const noexcept
 // Положительная сумма означает доход.
 bool Transaction::isIncome() const noexcept
 {
-    return amountCents_ > 0;
+    return amountCents_ > 0; // Доход определяется знаком суммы, а не словом «зарплата» в описании.
 }
 
 // Отрицательная сумма означает расход.
 bool Transaction::isExpense() const noexcept
 {
-    return amountCents_ < 0;
+    return amountCents_ < 0; // Отрицательное количество копеек означает расход.
 }
 
 // Проверяем, находится ли внутри optional категория.
@@ -102,10 +102,10 @@ void Transaction::assignCategory(Category category)
 {
     // Сначала проверяем категорию.
     // Если проверка выбросит исключение, старая категория сохранится.
-    ensureCategoryMatchesAmount(category);
+    ensureCategoryMatchesAmount(category); // Проверка ниже защищает и автоматическое, и ручное назначение категории.
 
     // После успешной проверки помещаем категорию в optional.
-    category_ = std::move(category);
+    category_ = std::move(category); // Именно здесь полученная категория записывается в объект операции.
 }
 
 // Удаляем категорию из optional.

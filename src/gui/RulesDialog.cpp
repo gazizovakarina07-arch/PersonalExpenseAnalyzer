@@ -90,7 +90,7 @@ void RulesDialog::edit()
     CategoryDialog dialog(QString::fromStdString(rule.text), rule.category.type(), state_, rule.category,
         CategoryDialogMode::EditRule, this);
     if (dialog.exec() != QDialog::Accepted) return;
-    try { change_(index, *dialog.selectedCategory()); refresh(); }
+    try { change_(index, *dialog.selectedCategory()); refresh(); } // Вызывает обработчик, переданный MainWindow.cpp: он сохраняет правило через OperationEditor.
     catch (const std::exception& e) { showFailure(this, e); }
 }
 
@@ -107,7 +107,7 @@ void RulesDialog::remove()
     confirm.setDefaultButton(cancel);
     confirm.exec();
     if (confirm.clickedButton() != yes) return;
-    try { remove_(index); refresh(); }
+    try { remove_(index); refresh(); } // Переданный обработчик удаляет правило и сохраняет состояние; затем обновляется список окна.
     catch (const std::exception& e) { showFailure(this, e); }
 }
 }

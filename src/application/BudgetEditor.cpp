@@ -8,14 +8,14 @@ namespace personal_expense::application
 {
 std::int64_t BudgetEditor::parseLimit(const std::string& text)
 {
-    const auto separator = text.find_first_of(".,");
+    const auto separator = text.find_first_of(".,"); // Ввод лимита допускает точку или запятую; это отдельный формат, не разбор CSV.
     const auto wholeLength = separator == std::string::npos ? text.size() : separator;
     const auto fractionLength = separator == std::string::npos ? 0 : text.size() - separator - 1;
     if (wholeLength == 0 || (separator != std::string::npos && (fractionLength == 0 || fractionLength > 2)))
         throw std::invalid_argument("Введите положительную сумму в рублях, например 10000 или 10000,50");
     std::string digits = text.substr(0, wholeLength);
     if (separator != std::string::npos) digits += text.substr(separator + 1);
-    digits.append(2 - fractionLength, '0');
+    digits.append(2 - fractionLength, '0'); // Дополняет до копеек: 100 рублей → 10000 копеек, 100,5 → 10050.
     std::int64_t cents = 0;
     for (const char c : digits)
     {
@@ -35,8 +35,8 @@ void BudgetEditor::setBudget(AppState& state, domain::Budget budget, Storage& st
         return current.year() == budget.year() && current.month() == budget.month()
             && current.category().name() == budget.category().name();
     });
-    if (found == next.budgets.end()) next.budgets.push_back(std::move(budget));
-    else found->setLimitCents(budget.limitCents());
+    if (found == next.budgets.end()) next.budgets.push_back(std::move(budget)); // Бюджет новой категории и месяца добавляется в список.
+    else found->setLimitCents(budget.limitCents()); // У существующего меняется только лимит через проверяющий метод Budget.cpp.
     storage.save(next);
     state = std::move(next);
 }

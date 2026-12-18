@@ -15,5 +15,7 @@ public:
     static void changeRuleCategory(AppState& state, std::size_t index,
         domain::Category category, Storage& storage);
     static void removeRule(AppState& state, std::size_t index, Storage& storage);
+    static void resolveDuplicates(AppState& state, const std::vector<std::size_t>& indices,
+        bool keep, Storage& storage);
 };
 }

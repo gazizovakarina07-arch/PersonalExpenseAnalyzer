@@ -1,5 +1,5 @@
 #include "personal_expense/infrastructure/CsvStatementExporter.h"
-#include "personal_expense/infrastructure/CsvStatementImporter.h"
+#include "personal_expense/infrastructure/StatementImporter.h"
 #include <algorithm>
 #include <sstream>
 #include <stdexcept>
@@ -24,7 +24,7 @@ std::string quoted(const std::string& value)
     std::string result = "\"";
     for (const char character : value)
     {
-        if (character == '"') result += '"';
+        if (character == '"') result += '"'; // Удваивает кавычку внутри CSV-поля, чтобы импортёр восстановил исходное значение.
         result += character;
     }
     return result + '"';
@@ -46,7 +46,7 @@ void writeNew(const std::filesystem::path& path, const std::string& contents)
         throw std::invalid_argument("Некорректный путь экспорта");
 #ifdef _WIN32
     HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE | DELETE, 0, nullptr,
-        CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr); // Windows разрешает создать только новый файл, существующий не перезаписывается.
     if (file == INVALID_HANDLE_VALUE)
         throw std::runtime_error("Не удалось создать CSV. Выберите новое имя и существующую доступную папку");
     bool success = true;
@@ -108,10 +108,10 @@ std::size_t CsvStatementExporter::exportMonth(const std::filesystem::path& path,
     }
     // Проверяем весь результат ДО создания файла, включая UTF-8 и ограничения формата.
     std::istringstream validation(contents);
-    const auto checked = CsvStatementImporter().importStream(validation);
+    const auto checked = StatementImporter().importStream(validation); // Проверяет будущий CSV собственным импортёром до записи на диск.
     if (!checked.errors.empty() || checked.transactions.size() != count)
         throw std::invalid_argument("Данные не могут быть представлены в поддерживаемом UTF-8 CSV");
-    writeNew(path, contents);
+    writeNew(path, contents); // Создаёт новую копию; исходная выписка и состояние базы здесь не меняются.
     return count;
 }
 }

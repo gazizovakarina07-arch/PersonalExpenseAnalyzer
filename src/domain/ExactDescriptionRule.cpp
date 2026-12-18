@@ -41,7 +41,7 @@ bool ExactDescriptionRule::matches(
     }
 
     // Пробелы и пунктуация значимы, регистр и е/ё — нет.
-    return matchingText(transaction.description()) == matchingText(description_);
+    return matchingText(transaction.description()) == matchingText(description_); // MatchingText.cpp подготавливает оба текста; сравниваются целые описания.
 }
 
 const Category& ExactDescriptionRule::category() const noexcept

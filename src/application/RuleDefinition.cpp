@@ -7,12 +7,12 @@ namespace personal_expense::application
 {
 std::unique_ptr<domain::CategorizationRule> RuleDefinition::createRule() const
 {
-    switch (kind)
+    switch (kind) // По сохранённому виду настройки выбирает класс создаваемого правила.
     {
     case RuleKind::Keyword:
-        return std::make_unique<domain::KeywordCategorizationRule>(text, category);
+        return std::make_unique<domain::KeywordCategorizationRule>(text, category); // Создаёт правило поиска текста и возвращает владеющий указатель.
     case RuleKind::ExactDescription:
-        return std::make_unique<domain::ExactDescriptionRule>(text, category);
+        return std::make_unique<domain::ExactDescriptionRule>(text, category); // Создаёт правило сравнения всего описания; категорию операции пока не меняет.
     }
     throw std::invalid_argument("Неизвестный вид правила категоризации");
 }

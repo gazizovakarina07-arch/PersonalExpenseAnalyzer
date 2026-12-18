@@ -1,5 +1,5 @@
 #pragma once
-#include "personal_expense/application/StatementImporter.h"
+#include "personal_expense/application/ImportResult.h"
 #include <QDialog>
 
 namespace personal_expense::gui

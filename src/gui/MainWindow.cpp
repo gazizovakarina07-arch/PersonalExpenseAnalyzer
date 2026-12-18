@@ -85,7 +85,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     dataStatus_->setObjectName("dataStatus");
     dataStatus_->setAlignment(Qt::AlignCenter);
     dataStatus_->setWordWrap(true);
-    dataStatus_->setTextFormat(Qt::PlainText);
+    dataStatus_->setTextFormat(Qt::RichText);
+    dataStatus_->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+    connect(dataStatus_, &QLabel::linkActivated, this, [this] {
+        navigation_->setCurrentRow(1);
+        transactionsPage_->showDuplicateReview();
+    });
     overviewLayout->addWidget(dataStatus_);
 
     auto* actions = new QHBoxLayout;
@@ -163,8 +168,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     navigation->setCurrentRow(0);
     connect(transactionsPage_, &TransactionsPage::categoryActionRequested, this, &MainWindow::editCategory);
     connect(transactionsPage_, &TransactionsPage::manageRulesRequested, this, &MainWindow::manageRules);
-    connect(importButton_, &QPushButton::clicked, this, &MainWindow::importStatement);
-    connect(exportButton_, &QPushButton::clicked, this, &MainWindow::exportStatement);
+    connect(transactionsPage_, &TransactionsPage::duplicatesActionRequested, this, &MainWindow::resolveDuplicates);
+    connect(importButton_, &QPushButton::clicked, this, &MainWindow::importStatement); // Связывает клик с методом ниже; импорт выполняется при клике, не при connect().
+    connect(exportButton_, &QPushButton::clicked, this, &MainWindow::exportStatement); // Клик запускает выбор параметров и создание новой CSV-копии.
     connect(importErrorsButton_, &QPushButton::clicked, this, &MainWindow::showImportErrors);
     connect(budgetsPage_, &BudgetsPage::addRequested, this, [this] { saveBudget(); });
     connect(budgetsPage_, &BudgetsPage::editRequested, this, [this](qulonglong index) {
@@ -238,7 +244,7 @@ void MainWindow::loadSavedData()
             state_.emplace();
             budgetsPage_->setState(&*state_);
             unusualPage_->setTransactions(&state_->transactions);
-            transactionsPage_->setTransactions(&state_->transactions);
+            transactionsPage_->setTransactions(&state_->transactions, &state_->pending);
             overview_->setTransactions(&state_->transactions);
             importButton_->setEnabled(true);
             exportButton_->setEnabled(true);
@@ -246,20 +252,15 @@ void MainWindow::loadSavedData()
         }
 
         // load() открывает SQLite только для чтения и проверяет схему и данные.
-        state_ = infrastructure::SqliteStorage(database).load();
+        state_ = infrastructure::SqliteStorage(database).load(); // SqliteStorage.cpp восстанавливает операции, правила, бюджеты и историю в AppState.
         budgetsPage_->setState(&*state_);
         unusualPage_->setTransactions(&state_->transactions);
-        transactionsPage_->setTransactions(&state_->transactions);
+        transactionsPage_->setTransactions(&state_->transactions, &state_->pending);
         overview_->setTransactions(&state_->transactions);
         importButton_->setEnabled(true);
         exportButton_->setEnabled(true);
 
-        if (!state_->pending.empty())
-        {
-            dataStatus_->setText(QString("Ожидают проверки на повтор (все месяцы): %1")
-                .arg(static_cast<qulonglong>(state_->pending.size())));
-            dataStatus_->show();
-        }
+        updateDuplicateStatus();
     }
     catch (const std::exception& error)
     {
@@ -285,13 +286,48 @@ void MainWindow::refreshViews()
     const auto selected = transactionsPage_->filter();
     budgetsPage_->setState(&*state_);
     unusualPage_->setTransactions(&state_->transactions);
-    transactionsPage_->setTransactions(&state_->transactions);
-    overview_->setTransactions(&state_->transactions);
+    transactionsPage_->setTransactions(&state_->transactions, &state_->pending);
+    overview_->setTransactions(&state_->transactions); // Обзор получает принятые операции; ожидающие pending в его отчёт не передаются.
     // Восстановить общий счёт, который setTransactions по умолчанию сбрасывает.
     overview_->setFilter(selected);
     transactionsPage_->setFilter(selected);
     budgetsPage_->setPeriod(selected.year, selected.month);
     unusualPage_->setFilter(selected);
+    updateDuplicateStatus();
+}
+
+void MainWindow::updateDuplicateStatus()
+{
+    if (!state_) return;
+    dataStatus_->setText(state_->pending.empty() ? QString() :
+        QString("<a href=\"review\">Проверить возможные повторы: %1</a>")
+            .arg(static_cast<qulonglong>(state_->pending.size())));
+    dataStatus_->setVisible(!state_->pending.empty());
+}
+
+void MainWindow::resolveDuplicates(QList<qulonglong> indices, bool keep)
+{
+    if (!state_ || indices.isEmpty()) return;
+    try
+    {
+        std::vector<std::size_t> selected;
+        for (const auto index : indices)
+        {
+            if (index >= state_->pending.size()) throw std::invalid_argument("Операция не найдена");
+            selected.push_back(static_cast<std::size_t>(index));
+        }
+        infrastructure::SqliteStorage storage(infrastructure::defaultDatabasePath());
+        application::OperationEditor::resolveDuplicates(*state_, selected, keep, storage); // OperationEditor.cpp применяет решение к выбранным экземплярам и сохраняет состояние.
+    }
+    catch (const std::exception& e)
+    {
+        QMessageBox message(QMessageBox::Warning, "Не удалось сохранить решение",
+            "Решение не сохранено. Прежние данные оставлены без изменений.", QMessageBox::Ok, this);
+        message.setDetailedText(QString::fromUtf8(e.what())); message.exec();
+        return;
+    }
+    refreshViews();
+    statusBar()->showMessage(keep ? "Выбранные операции добавлены." : "Выбранные повторы пропущены.");
 }
 
 void MainWindow::editCategory(qulonglong sourceIndex, bool createRule)
@@ -308,9 +344,9 @@ void MainWindow::editCategory(qulonglong sourceIndex, bool createRule)
         if (dialog.exec() != QDialog::Accepted) return;
         infrastructure::SqliteStorage storage(infrastructure::defaultDatabasePath());
         if (createRule)
-            application::OperationEditor::createExactRule(*state_, index, *dialog.selectedCategory(), storage);
+            application::OperationEditor::createExactRule(*state_, index, *dialog.selectedCategory(), storage); // Меняет текущую категорию и создаёт точное правило для следующих операций.
         else
-            application::OperationEditor::changeCategory(*state_, index, dialog.selectedCategory(), storage);
+            application::OperationEditor::changeCategory(*state_, index, dialog.selectedCategory(), storage); // Меняет только выбранную операцию; новое правило не создаётся.
     }
     catch (const std::exception& e)
     {
@@ -356,7 +392,7 @@ void MainWindow::importStatement()
         const auto database = infrastructure::defaultDatabasePath();
         std::filesystem::create_directories(database.parent_path());
         infrastructure::SqliteStorage storage(database);
-        result = application::StatementImportService().importFile(*state_, path, storage);
+        result = application::StatementImportService().importFile(*state_, path, storage); // Сервис читает CSV, проверяет строки, обрабатывает совпадения и сохраняет результат.
     }
     catch (const std::exception& e)
     {
@@ -368,7 +404,7 @@ void MainWindow::importStatement()
         return;
     }
 
-    importErrors_ = std::move(result.errors);
+    importErrors_ = std::move(result.errors); // Ошибки последнего импорта остаются в памяти окна для показа по кнопке.
     importErrorsButton_->setText(QString("Ошибки выписки (%1)")
         .arg(static_cast<qulonglong>(importErrors_.size())));
     importErrorsButton_->setVisible(!importErrors_.empty());
@@ -385,12 +421,7 @@ void MainWindow::importStatement()
         }
     }
     navigation_->setCurrentRow(0);
-    if (!state_->pending.empty())
-    {
-        dataStatus_->setText(QString("Ожидают проверки на повтор (все месяцы): %1. Они пока не учтены в итогах.")
-            .arg(static_cast<qulonglong>(state_->pending.size())));
-        dataStatus_->show();
-    }
+    updateDuplicateStatus();
     QString summary;
     if (result.alreadyImported)
         summary = "Эта выписка уже добавлена. Открыты сохранённые данные.";
@@ -411,7 +442,7 @@ void MainWindow::importStatement()
 void MainWindow::showImportErrors()
 {
     if (importErrors_.empty()) return;
-    ImportErrorsDialog dialog(importErrors_, this);
+    ImportErrorsDialog dialog(importErrors_, this); // Создаёт окно со списком номеров строк и причин ошибок импорта.
     dialog.exec();
 }
 

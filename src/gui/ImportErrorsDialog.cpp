@@ -31,9 +31,9 @@ ImportErrorsDialog::ImportErrorsDialog(const std::vector<application::ImportErro
     table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
     for (int i = 0; i < table->rowCount(); ++i)
     {
-        const auto& error = errors[static_cast<std::size_t>(i)];
+        const auto& error = errors[static_cast<std::size_t>(i)]; // Берёт ошибку из результата импорта в памяти; базу это окно не читает.
         table->setItem(i, 0, new QTableWidgetItem(QString::number(static_cast<qulonglong>(error.line))));
-        table->setItem(i, 1, new QTableWidgetItem(QString::fromStdString(error.message)));
+        table->setItem(i, 1, new QTableWidgetItem(QString::fromStdString(error.message))); // Показывает причину отклонения строки, сохранённую StatementImporter.cpp.
     }
     table->resizeRowsToContents();
     layout->addWidget(table, 1);

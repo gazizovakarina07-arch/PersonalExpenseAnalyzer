@@ -10,7 +10,7 @@ Budget::Budget(Category category, int year, int month, std::int64_t limitCents)
     // Проверяем именно Expense: неизвестное значение enum тоже недопустимо.
     if (category_.type() != CategoryType::Expense)
         throw std::invalid_argument("Бюджет можно задать только для категории расходов");
-    setLimitCents(limitCents);
+    setLimitCents(limitCents); // Метод ниже проверяет положительность лимита перед его сохранением в поле.
 }
 
 const Category& Budget::category() const noexcept { return category_; }

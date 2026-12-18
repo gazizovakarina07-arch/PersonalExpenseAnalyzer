@@ -62,9 +62,9 @@ int main()
             "2026-11-01;Пятерочка;-500.00;Карта\n2026-10-01;Зарплата;1000.00;Карта\n";
         const auto csv = files.write(fs::u8path("выписка.csv"), first);
         auto result = service.importFile(state, csv, storage);
-        require(result.saved && result.added == 3 && !result.pending && result.errors.empty(), "first import failed");
+        require(result.saved && result.added == 2 && result.pending == 1 && result.errors.empty(), "first import failed");
         require(result.latestAddedPeriod == std::make_optional(std::make_pair(2026,11)), "latest added month wrong");
-        require(state.transactions.size() == 4 && storage.load().transactions.size() == 4, "append not persisted");
+        require(state.transactions.size() == 3 && storage.load().transactions.size() == 3, "append not persisted");
         require(state.transactions[1].category()->name() == "Продукты", "default rules not applied");
 
         state.transactions[1].assignCategory(domain::Category("Моя еда", domain::CategoryType::Expense));
@@ -79,7 +79,7 @@ int main()
             + "2026-11-01;Пятерочка;-500.00;Карта\n2026-12-03;ИП Тест;-700.00;Карта\n"
               "2026-11-31;Ошибка;-1.00;Карта\n");
         result = service.importFile(state, partial, storage);
-        require(result.saved && result.added == 1 && result.pending == 1
+        require(result.saved && result.added == 1 && result.pending == 0 && result.matched == 1
             && result.errors.size() == 1 && result.errors[0].line == 4, "partial import failed");
         require(result.latestAddedPeriod == std::make_optional(std::make_pair(2026,12)), "month chosen from a pending row");
         require(state.transactions.back().category()->name() == "Спорт" && state.budgets.size() == 1
@@ -92,7 +92,7 @@ int main()
 
         result = service.importFile(state, files.write("only-overlap.csv", header
             + "2026-11-01;Пятерочка;-500.00;Карта\n"), storage);
-        require(result.saved && result.added == 0 && result.pending == 1 && !result.latestAddedPeriod,
+        require(result.saved && result.added == 0 && result.pending == 0 && result.matched == 1 && !result.latestAddedPeriod,
             "pending-only file selected a new month or was not saved");
 
         const auto count = state.transactions.size();

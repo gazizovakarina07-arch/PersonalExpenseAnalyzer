@@ -430,6 +430,10 @@ FodyWeavers.xsd
 # Personal Expense Analyzer
 /out/
 /build/
+/tmp/
+/output/
+# User CSV files in the repository root; demo CSV files in data/ remain tracked.
+/*.csv
 /data/*.db
 /data/*.sqlite
 /data/*.sqlite3

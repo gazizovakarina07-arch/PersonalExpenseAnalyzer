@@ -1,6 +1,6 @@
 #pragma once
 #include "personal_expense/application/AppState.h"
-#include "personal_expense/application/StatementImporter.h"
+#include "personal_expense/application/ImportResult.h"
 #include "personal_expense/application/Storage.h"
 #include <filesystem>
 #include <optional>
@@ -12,6 +12,7 @@ struct StatementImportOutcome
 {
     std::size_t added = 0;
     std::size_t pending = 0;
+    std::size_t matched = 0;
     bool alreadyImported = false;
     bool saved = false;
     std::vector<ImportError> errors;

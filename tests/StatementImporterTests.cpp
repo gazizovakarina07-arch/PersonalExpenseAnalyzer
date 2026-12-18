@@ -1,4 +1,4 @@
-#include "personal_expense/infrastructure/CsvStatementImporter.h"
+#include "personal_expense/infrastructure/StatementImporter.h"
 #include "personal_expense/application/TransactionCategorizer.h"
 #include "personal_expense/domain/ExactDescriptionRule.h"
 #include "personal_expense/domain/KeywordCategorizationRule.h"
@@ -23,7 +23,7 @@ void require(bool condition, const char* message)
 application::ImportResult read(const std::string& data)
 {
     std::istringstream input(data);
-    return infrastructure::CsvStatementImporter().importStream(input);
+    return infrastructure::StatementImporter().importStream(input);
 }
 
 void checkRows()
@@ -97,23 +97,22 @@ void checkFatalErrors()
     }
     // Независящая от наличия конкретного файла ошибка открытия: пустой путь.
     bool rejected = false;
-    try { infrastructure::CsvStatementImporter().importFile(std::filesystem::path{}); }
+    try { infrastructure::StatementImporter().importFile(std::filesystem::path{}); }
     catch (const std::runtime_error&) { rejected = true; }
     require(rejected, "unopenable file accepted");
 
     std::istringstream broken(header);
     broken.setstate(std::ios::badbit);
     rejected = false;
-    try { infrastructure::CsvStatementImporter().importStream(broken); }
+    try { infrastructure::StatementImporter().importStream(broken); }
     catch (const std::runtime_error&) { rejected = true; }
     require(rejected, "broken stream accepted");
 }
 
 void checkFileAndCategorization(const std::filesystem::path& fixture)
 {
-    infrastructure::CsvStatementImporter importer;
-    const application::StatementImporter& interface = importer;
-    auto result = interface.importFile(fixture);
+    infrastructure::StatementImporter importer;
+    auto result = importer.importFile(fixture);
     require(result.errors.empty() && result.transactions.size() == 4, "demo file import failed");
     application::TransactionCategorizer categorizer;
     categorizer.addRule(std::make_unique<KeywordCategorizationRule>(

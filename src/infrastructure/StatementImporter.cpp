@@ -1,4 +1,4 @@
-#include "personal_expense/infrastructure/CsvStatementImporter.h"
+#include "personal_expense/infrastructure/StatementImporter.h"
 
 #include <cstdint>
 #include <fstream>
@@ -142,7 +142,7 @@ void stripCarriageReturn(std::string& line)
 }
 }
 
-application::ImportResult CsvStatementImporter::importFile(
+application::ImportResult StatementImporter::importFile(
     const std::filesystem::path& path) const
 {
     // filesystem::path поддерживает в том числе русские пути Windows.
@@ -151,7 +151,7 @@ application::ImportResult CsvStatementImporter::importFile(
     return importStream(input);
 }
 
-application::ImportResult CsvStatementImporter::importStream(std::istream& input) const
+application::ImportResult StatementImporter::importStream(std::istream& input) const
 {
     std::string line;
     if (!std::getline(input, line))
@@ -164,7 +164,7 @@ application::ImportResult CsvStatementImporter::importStream(std::istream& input
         throw std::runtime_error("Ожидается заголовок date;description;amount;account с необязательным ;category (UTF-8)");
 
     application::ImportResult result;
-    result.categoriesProvided = withCategories;
+    result.categoriesProvided = withCategories; // StatementMerger.cpp использует признак, чтобы сохранить категории пятистолбцовой выписки.
     std::size_t lineNumber = 1;
     while (std::getline(input, line))
     {
@@ -174,20 +174,20 @@ application::ImportResult CsvStatementImporter::importStream(std::istream& input
         {
             if (!isUtf8(line))
                 throw std::invalid_argument("Некорректный UTF-8 или нулевой символ");
-            const auto fields = splitRow(line, withCategories ? 5 : 4);
-            const auto date = parseDate(fields[0]);
-            const auto amount = parseAmount(fields[2]);
-            const domain::Account account(fields[3]);
+            const auto fields = splitRow(line, withCategories ? 5 : 4); // Разбирает поля с учётом кавычек; количество столбцов задаёт заголовок.
+            const auto date = parseDate(fields[0]); // Проверяет YYYY-MM-DD и вызывает Date.cpp для проверки существования дня.
+            const auto amount = parseAmount(fields[2]); // Превращает -500.00 в -50000 целых копеек с проверкой диапазона.
+            const domain::Account account(fields[3]); // Account.cpp отклоняет пустое или полностью пробельное название счёта.
             // Конструктор Transaction проверяет описание и запрещает ноль.
             std::optional<domain::Category> category;
-            if (withCategories && fields[4] != "Без категории")
+            if (withCategories && fields[4] != "Без категории") // Служебное значение оставляет optional пустым; пустое название категории будет ошибкой.
                 category.emplace(fields[4], amount > 0
                     ? domain::CategoryType::Income : domain::CategoryType::Expense);
-            result.transactions.emplace_back(date, fields[1], amount, account, category);
+            result.transactions.emplace_back(date, fields[1], amount, account, category); // Transaction.cpp проверяет описание, нулевую сумму и совместимость категории.
         }
         catch (const std::invalid_argument& error)
         {
-            result.errors.push_back({lineNumber, error.what()});
+            result.errors.push_back({lineNumber, error.what()}); // Сохраняет номер и причину ошибки строки; цикл продолжит читать следующие строки.
         }
     }
     // Ошибка устройства чтения не должна выглядеть как успешный частичный импорт.

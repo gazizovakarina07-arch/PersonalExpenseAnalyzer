@@ -9,7 +9,7 @@ namespace personal_expense::domain
 Account::Account(std::string name)
     : name_(std::move(name))
 {
-    if (name_.find_first_not_of(" \t\n\r") == std::string::npos)
+    if (name_.find_first_not_of(" \t\n\r") == std::string::npos) // Если нет ни одного непробельного символа, создать счёт нельзя.
     {
         throw std::invalid_argument(
             "Название счёта не должно быть пустым");

@@ -67,7 +67,7 @@ void CategoryTotalsWidget::showReport(const application::Report& report)
     clear();
     // У каждого блока свои итоги и знаменатель: доходы не смешиваются с расходами.
     const bool income = type_ == domain::CategoryType::Income;
-    const auto& totals = income ? report.incomeCategories : report.expenseCategories;
+    const auto& totals = income ? report.incomeCategories : report.expenseCategories; // Берёт группу из готового Report, а не пересчитывает операции.
     const auto totalCents = income ? report.income : report.expenses;
     struct Row
     {
@@ -86,7 +86,7 @@ void CategoryTotalsWidget::showReport(const application::Report& report)
         categories.push_back({"Без категории", totals.uncategorized});
 
     std::sort(categories.begin(), categories.end(), [](const Row& a, const Row& b) {
-        if (a.cents != b.cents) return a.cents > b.cents;
+        if (a.cents != b.cents) return a.cents > b.cents; // Большие суммы идут первыми; «Без категории» сортируется на общих основаниях.
         return a.name < b.name;
     });
     emptyMessage_->setVisible(totalCents == 0);
@@ -97,7 +97,7 @@ void CategoryTotalsWidget::showReport(const application::Report& report)
         {
             // Дробная арифметика только для длины полосы и процентов, не для денег.
             // Приведение до умножения исключает переполнение int64_t.
-            const long double share = static_cast<long double>(category.cents) / totalCents;
+            const long double share = static_cast<long double>(category.cents) / totalCents; // Доля нужна для процента и полосы; денежные итоги остаются целыми копейками.
             const double percent = static_cast<double>(share * 100);
             const QString percentText = (percent > 0 && percent < 0.1)
                 ? QString("<0,1 %") : russian.toString(percent, 'f', 1) + " %";
@@ -113,7 +113,7 @@ void CategoryTotalsWidget::showReport(const application::Report& report)
             name->setWordWrap(true);
             rowLayout->addWidget(name);
             auto* figures = new QHBoxLayout;
-            auto* amountLabel = new QLabel(amount, row);
+            auto* amountLabel = new QLabel(amount, row); // Создаёт видимую надпись с уже отформатированной суммой категории.
             amountLabel->setObjectName("categoryAmount");
             amountLabel->setWordWrap(true);
             figures->addWidget(amountLabel, 1);

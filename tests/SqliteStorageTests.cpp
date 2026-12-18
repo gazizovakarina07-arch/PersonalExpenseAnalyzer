@@ -1,5 +1,8 @@
 #include "personal_expense/infrastructure/SqliteStorage.h"
 #include "personal_expense/application/TransactionCategorizer.h"
+#include "personal_expense/application/StatementMerger.h"
+#include "personal_expense/application/OperationEditor.h"
+#include "personal_expense/application/StatementImportService.h"
 #ifdef _WIN32
 #include <winsqlite/winsqlite3.h>
 #else
@@ -85,6 +88,7 @@ application::AppState sample()
 
 void equal(const application::AppState& a, const application::AppState& b)
 {
+    require(a.duplicateHistory == b.duplicateHistory, "duplicate history differs");
     require(a.importedContents == b.importedContents && a.pending.size() == b.pending.size(), "import metadata differs");
     for (std::size_t i = 0; i < a.pending.size(); ++i)
     {
@@ -170,7 +174,7 @@ void check()
     sql(path, "PRAGMA user_version=999");
     rejects([&] { reopened.load(); }, "unknown schema version loaded");
     rejects([&] { reopened.save(original); }, "unknown schema version overwritten");
-    sql(path, "PRAGMA user_version=3"); equal(original, reopened.load());
+    sql(path, "PRAGMA user_version=4"); equal(original, reopened.load());
     auto duplicate = original;
     duplicate.budgets.push_back(original.budgets.front());
     rejects([&] { reopened.save(duplicate); }, "duplicate budget accepted");
@@ -184,8 +188,9 @@ void check()
     const auto legacyPath = temp.path / "legacy.db";
     SqliteStorage legacy(legacyPath);
     auto oldState = original; oldState.budgets.clear(); oldState.importedContents.clear(); oldState.pending.clear();
+    application::upgradeDuplicateHistory(oldState);
     legacy.save(oldState);
-    sql(legacyPath, "DROP TABLE budgets; DROP TABLE pending_operations; DROP TABLE imported_files; PRAGMA user_version=1");
+    sql(legacyPath, "DROP TABLE duplicate_history; DROP TABLE budgets; DROP TABLE pending_operations; DROP TABLE imported_files; PRAGMA user_version=1");
     equal(oldState, legacy.load());
     rejects([&] { sql(legacyPath, "SELECT * FROM budgets"); }, "read migrated legacy database");
     sql(legacyPath, "CREATE TRIGGER migration_failure BEFORE INSERT ON categorization_rules BEGIN SELECT RAISE(ABORT,'migration failure'); END");
@@ -198,8 +203,9 @@ void check()
     const auto v2Path = temp.path / "v2.db";
     SqliteStorage v2(v2Path);
     auto v2State = original; v2State.importedContents.clear(); v2State.pending.clear();
+    application::upgradeDuplicateHistory(v2State);
     v2.save(v2State);
-    sql(v2Path, "DROP TABLE pending_operations; DROP TABLE imported_files; PRAGMA user_version=2");
+    sql(v2Path, "DROP TABLE duplicate_history; DROP TABLE pending_operations; DROP TABLE imported_files; PRAGMA user_version=2");
     equal(v2State, v2.load());
     rejects([&] { sql(v2Path, "SELECT * FROM imported_files"); }, "read migrated version 2");
     sql(v2Path, "CREATE TRIGGER v2_failure BEFORE INSERT ON transactions BEGIN SELECT RAISE(ABORT,'failure'); END");
@@ -211,6 +217,58 @@ void check()
     sql(v2Path, "CREATE TRIGGER pending_failure BEFORE INSERT ON pending_operations BEGIN SELECT RAISE(ABORT,'failure'); END");
     rejects([&] { v2.save(original); }, "pending write failure ignored");
     equal(original, v2.load());
+    // Решения сохраняются в настоящем SQLite и не возвращаются из полной выписки.
+    const auto duplicateDb = temp.path / "duplicates.db";
+    const auto duplicateCsv = temp.path / "duplicates.csv";
+    const std::string firstPair = "date;description;amount;account\n"
+        "2026-11-05;Пятерочка;-500.00;Карта\n2026-11-05;Пятерочка;-500.00;Карта\n";
+    { std::ofstream file(duplicateCsv, std::ios::binary); file << firstPair; }
+    SqliteStorage duplicateStorage(duplicateDb);
+    application::AppState duplicateState;
+    application::StatementImportService importer;
+    importer.importFile(duplicateState, duplicateCsv, duplicateStorage);
+    application::OperationEditor::resolveDuplicates(duplicateState, {0}, false, duplicateStorage);
+    duplicateState = duplicateStorage.load();
+    const auto duplicateKey = application::operationKey(duplicateState.transactions[0]);
+    require(duplicateState.pending.empty() && duplicateState.duplicateHistory.at(duplicateKey).observed == 2
+        && duplicateState.duplicateHistory.at(duplicateKey).rejected == 1, "restart lost rejection");
+    const auto complete = firstPair + "2026-11-17;Аптека;-100.00;Карта\n2026-11-17;Аптека;-100.00;Карта\n";
+    { std::ofstream file(duplicateCsv, std::ios::binary); file << complete; }
+    const auto completeResult = importer.importFile(duplicateState, duplicateCsv, duplicateStorage);
+    require(completeResult.matched == 2 && completeResult.pending == 1 && completeResult.added == 1,
+        "complete statement recreated rejected pair");
+    application::OperationEditor::resolveDuplicates(duplicateState, {0}, true, duplicateStorage);
+    duplicateState = duplicateStorage.load();
+    require(duplicateState.transactions.size() == 3 && duplicateState.pending.empty(), "restart lost kept operation");
+    const auto safeState = duplicateState;
+    sql(duplicateDb, "CREATE TRIGGER history_failure BEFORE INSERT ON duplicate_history BEGIN SELECT RAISE(ABORT,'failure'); END");
+    auto invalidHistory = duplicateState;
+    invalidHistory.transactions.clear();
+    rejects([&] { duplicateStorage.save(invalidHistory); }, "history SQL failure ignored");
+    equal(safeState, duplicateStorage.load());
+    sql(duplicateDb, "DROP TRIGGER history_failure");
+    invalidHistory = duplicateState;
+    invalidHistory.duplicateHistory.begin()->second.rejected = -1;
+    rejects([&] { duplicateStorage.save(invalidHistory); }, "invalid rejection count saved");
+    equal(safeState, duplicateStorage.load());
+
+    // Чтение схемы 3 сопоставляет старые пересечения в памяти, не изменяя файл.
+    const auto v3Path = temp.path / "v3.db";
+    SqliteStorage v3(v3Path);
+    auto v3State = duplicateState;
+    v3State.pending.push_back({v3State.transactions.back(), "old-export.csv"});
+    v3State.duplicateHistory.clear();
+    v3.save(v3State);
+    sql(v3Path, "DROP TABLE duplicate_history; PRAGMA user_version=3");
+    auto upgraded = v3.load();
+    require(upgraded.transactions.size() == 3 && upgraded.pending.empty(), "legacy overlap not reconciled");
+    rejects([&] { sql(v3Path, "SELECT * FROM duplicate_history"); }, "read changed schema 3");
+    sql(v3Path, "CREATE TRIGGER upgrade_failure BEFORE INSERT ON transactions BEGIN SELECT RAISE(ABORT,'failure'); END");
+    rejects([&] { v3.save(upgraded); }, "schema 3 migration failure ignored");
+    rejects([&] { sql(v3Path, "SELECT * FROM duplicate_history"); }, "failed migration retained table");
+    sql(v3Path, "DROP TRIGGER upgrade_failure");
+    v3.save(upgraded); equal(upgraded, v3.load());
+
     sql(legacyPath, "UPDATE categories SET type=0 WHERE name='Отпуск'");
     rejects([&] { legacy.load(); }, "income budget loaded");
     sql(path, "PRAGMA foreign_keys=OFF; UPDATE transactions SET account_id=999 WHERE id=1");

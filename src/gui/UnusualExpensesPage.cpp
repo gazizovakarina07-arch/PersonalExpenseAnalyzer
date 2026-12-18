@@ -205,7 +205,7 @@ void UnusualExpensesPage::refresh()
                 if (t.account().name() == *selected.account && t.date().year() == selected.year && t.date().month() == selected.month)
                     narrowed.push_back(t);
         const auto& operations = selected.account ? narrowed : *transactions_;
-        const auto result = application::UnusualExpenseDetector().analyze(operations, selected.year, selected.month);
+        const auto result = application::UnusualExpenseDetector().analyze(operations, selected.year, selected.month); // Детектор возвращает предупреждения по порогу и медиане; покупки не изменяет.
         for (const auto& finding : result.expenses)
         {
             const auto& t = operations[finding.transactionIndex];

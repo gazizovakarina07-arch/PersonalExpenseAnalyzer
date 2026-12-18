@@ -114,7 +114,7 @@ void ExportDialog::accept()
 #else
         const auto destination = std::filesystem::u8path(path_->text().toUtf8().toStdString());
 #endif
-        exportedCount_ = infrastructure::CsvStatementExporter().exportMonth(
+        exportedCount_ = infrastructure::CsvStatementExporter().exportMonth( // CsvStatementExporter.cpp проверяет и записывает выбранные операции в новый файл.
             destination, selected_, filter_.year, filter_.month);
         QDialog::accept(); // Закрываем окно только после успешной записи всего файла.
     }

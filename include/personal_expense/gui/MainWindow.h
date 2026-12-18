@@ -1,9 +1,10 @@
 #pragma once
 
 #include "personal_expense/application/AppState.h"
-#include "personal_expense/application/StatementImporter.h"
+#include "personal_expense/application/ImportResult.h"
 #include <QMainWindow>
 #include <QString>
+#include <QList>
 #include <optional>
 
 class QLabel;
@@ -32,6 +33,8 @@ private:
     void showImportErrors();
     void saveBudget(const domain::Budget* existing = nullptr);
     void removeBudget(qulonglong sourceIndex);
+    void resolveDuplicates(QList<qulonglong> indices, bool keep);
+    void updateDuplicateStatus();
 
     // nullopt — загрузка не удалась; пустой AppState — данных ещё нет.
     std::optional<application::AppState> state_;

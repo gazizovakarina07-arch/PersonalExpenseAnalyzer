@@ -44,7 +44,7 @@ CategoryDialog::CategoryDialog(const QString& description, domain::CategoryType 
     for (const auto& t : state.transactions) if (t.hasCategory()) add(*t.category());
     for (const auto& r : state.rules) add(r.category);
     for (const auto& b : state.budgets) add(b.category());
-    for (const auto& r : application::defaultRules()) add(r.category);
+    for (const auto& r : application::defaultRules()) add(r.category); // DefaultRules.cpp предоставляет стандартные категории для списка выбора.
     for (const auto& name : names) choice_->addItem(QString::fromStdString(name));
     if (current && current->name() != "Без категории")
         choice_->setEditText(QString::fromStdString(current->name()));
@@ -81,7 +81,7 @@ void CategoryDialog::accept()
     try
     {
         category_.reset();
-        if (name != "Без категории") category_.emplace(name.toStdString(), type_);
+        if (name != "Без категории") category_.emplace(name.toStdString(), type_); // Готовит выбранную категорию; назначение операции выполняет OperationEditor.cpp.
         QDialog::accept();
     }
     catch (const std::exception& e)

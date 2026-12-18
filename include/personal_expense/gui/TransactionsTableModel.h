@@ -1,5 +1,6 @@
 #pragma once
 #include "personal_expense/domain/Transaction.h"
+#include "personal_expense/application/AppState.h"
 #include "personal_expense/gui/ViewFilter.h"
 #include <QAbstractTableModel>
 #include <vector>
@@ -24,10 +25,12 @@ struct TableTotals
 class TransactionsTableModel : public QAbstractTableModel
 {
 public:
-    enum Column { Date, Description, Amount, Account, Category, ColumnCount };
-    enum Role { SortRole = Qt::UserRole + 1, TransactionIndexRole };
+    enum Column { Date, Description, Amount, Account, Category, Status, ColumnCount };
+    enum Role { SortRole = Qt::UserRole + 1, TransactionIndexRole, PendingRole };
     explicit TransactionsTableModel(QObject* parent = nullptr);
-    void setTransactions(const std::vector<domain::Transaction>* transactions);
+    void setTransactions(const std::vector<domain::Transaction>* transactions,
+        const std::vector<application::PendingOperation>* pending = nullptr);
+    void setReviewOnly(bool value);
     void setFilter(const ViewFilter& filter, OperationKind kind, const CategoryFilter& category = {});
     const TableTotals& totals() const noexcept { return totals_; }
     int rowCount(const QModelIndex& parent = {}) const override;
@@ -38,7 +41,10 @@ public:
 private:
     void rebuildRows();
     const std::vector<domain::Transaction>* transactions_ = nullptr;
-    std::vector<std::size_t> rows_; // Позиции исходных операций, без копирования объектов.
+    struct Row { std::size_t index; bool pending; };
+    std::vector<Row> rows_; // Отдельно различаем индексы принятых и ожидающих операций.
+    const std::vector<application::PendingOperation>* pending_ = nullptr;
+    bool reviewOnly_ = false;
     ViewFilter filter_;
     OperationKind kind_ = OperationKind::All;
     CategoryFilter category_;

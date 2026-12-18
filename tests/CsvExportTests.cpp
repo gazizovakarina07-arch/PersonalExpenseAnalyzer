@@ -1,5 +1,5 @@
 #include "personal_expense/infrastructure/CsvStatementExporter.h"
-#include "personal_expense/infrastructure/CsvStatementImporter.h"
+#include "personal_expense/infrastructure/StatementImporter.h"
 #include <chrono>
 #include <fstream>
 #include <iostream>
@@ -42,7 +42,7 @@ void check()
 {
     Temp temp;
     infrastructure::CsvStatementExporter exporter;
-    infrastructure::CsvStatementImporter importer;
+    infrastructure::StatementImporter importer;
     const auto destination = temp.path / std::filesystem::u8path("выписка с категориями.csv");
     const std::vector<Transaction> operations{
         Transaction(Date(2026,10,1), "ИП \"Иванов\"; Сок", -12005, Account("Карта; \"Моя\""),

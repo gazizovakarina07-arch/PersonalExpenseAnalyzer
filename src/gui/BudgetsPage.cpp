@@ -185,7 +185,7 @@ void BudgetsPage::refresh()
         table_->setItem(row, 1, new QTableWidgetItem(money(budget.limitCents())));
         try
         {
-            const auto result = application::BudgetCalculator().calculate(budget, state_->transactions);
+            const auto result = application::BudgetCalculator().calculate(budget, state_->transactions); // BudgetCalculator.cpp считает расходы категории и остаток лимита по всем счетам.
             table_->setItem(row, 2, new QTableWidgetItem(money(result.spentCents)));
             QString text;
             QColor color("#16834b");
