@@ -23,7 +23,7 @@ std::vector<RuleDefinition> defaultRules()
         RuleDefinition rule{RuleKind::Keyword, line.substr(second + 1), // Здесь создаётся RuleDefinition — описание настроек правила.
             domain::Category(line.substr(first + 1, second - first - 1), // RuleKind::Keyword означает способ проверки: искать текст внутри описания.
 
-После второго разделителя берётся “Пятерочка” — это искомый текст.
+//После второго разделителя берётся “Пятерочка” — это искомый текст.
                 type == "expense" ? domain::CategoryType::Expense : domain::CategoryType::Income)}; // Последнее условие превращает слово expense в значение CategoryType::Expense.
         rule.createRule(); // Временно создаёт конкретное правило для проверки настроек; этот объект здесь не сохраняется.
         result.push_back(std::move(rule)); // Переносит проверенное описание правила в список результатов.
